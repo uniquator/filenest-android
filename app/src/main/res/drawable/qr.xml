@@ -1,0 +1,24 @@
+<!--
+  ~ Copyright (C) 2026 The Android Open Source Project
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+  <path
+      android:fillColor="#FF000000"
+      android:pathData="M5,5L5,13L7,13L7,15L9,15L9,13L13,13L13,5ZM13,13L13,15L15,15L15,17L11,17L11,19L5,19L5,27L13,27L13,19L19,19L19,17L17,17L17,15L21,15L21,13L23,13L23,15L25,15L25,13L27,13L27,5L19,5L19,13ZM25,15L25,17L27,17L27,15ZM25,17L23,17L23,19L25,19ZM25,19L25,21L27,21L27,19ZM25,21L23,21L23,19L21,19L21,21L16,21L16,27L18,27L18,23L22,23L22,25L24,25L24,23L25,23ZM22,25L20,25L20,27L22,27ZM23,17L23,15L21,15L21,17ZM11,17L11,15L9,15L9,17ZM7,15L5,15L5,17L7,17ZM15,5L15,9L14,9L14,11L15,11L15,12L17,12L17,9L18,9L18,7L17,7L17,5ZM7,7L11,7L11,11L7,11ZM21,7L25,7L25,11L21,11ZM8,8L8,10L10,10L10,8ZM22,8L22,10L24,10L24,8ZM7,21L11,21L11,25L7,25ZM8,22L8,24L10,24L10,22ZM25,25L25,27L27,27L27,25Z"/>
+</vector>

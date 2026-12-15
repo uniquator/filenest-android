@@ -1,0 +1,32 @@
+# Built application files
+*.apk
+*.aar
+*.aab
+*.dm
+
+# Build folders & output files
+/build
+app/build/
+app/release/
+/captures
+.externalNativeBuild
+.cxx
+
+# Local environment & IDE files
+/local.properties
+local.properties
+.gradle
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Keys, Credentials & Sensitive Services
+google-services.json
+**/google-services.json
+*.jks
+*.keystore
+*.pepk
+*.p12
+key.properties
+secrets.properties
