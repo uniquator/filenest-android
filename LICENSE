@@ -1,131 +1,204 @@
-# PolyForm Noncommercial License 1.0.0
+# Uniquator Community License (UCL)
+## Version 1.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+Copyright © 2026 Uniquator. All rights reserved.
 
-## Acceptance
+**Project:** Filenest  
+**License Identifier:** UCL-1.0  
+**Copyright Holder:** Uniquator
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+---
 
-## Copyright License
+## 1. Definitions
 
-The licensor grants you a copyright license for the
-software to do everything you might do with the software
-that would otherwise infringe the licensor's copyright
-in it for any permitted purpose.  However, you may
-only distribute the software according to [Distribution
-License](#distribution-license) and make changes or new works
-based on the software according to [Changes and New Works
-License](#changes-and-new-works-license).
+For the purposes of this License:
 
-## Distribution License
+**1.1. Software:** Refers to the source code, object code, documentation, configuration files and other materials distributed by the Licensor as part of the licensed project.
 
-The licensor grants you an additional copyright license
-to distribute copies of the software.  Your license
-to distribute covers distributing the software with
-changes and new works permitted by [Changes and New Works
-License](#changes-and-new-works-license).
+**1.2. Licensor:** Refers to Uniquator, the original copyright holder or any entity legally authorized to grant permissions under this License.
 
-## Notices
+**1.3. User:** Refers to any individual or organization accessing, using, modifying or distributing the Software.
 
-You must ensure that anyone who gets a copy of any part of
-the software from you also gets a copy of these terms or the
-URL for them above, as well as copies of any plain-text lines
-beginning with `Required Notice:` that the licensor provided
-with the software.  For example:
+**1.4. Original Software:** Refers to the Software as originally published by the Licensor.
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+**1.5. Modified Software:** Refers to any version of the Software that has been altered, extended, adapted or otherwise modified.
 
-## Changes and New Works License
+**1.6. Redistribution:** Refers to sharing, publishing, distributing, transmitting or making copies of the Software available to other individuals or organizations.
 
-The licensor grants you an additional copyright license to
-make changes and new works based on the software for any
-permitted purpose.
+**1.7. Commercial Use:** Refers to using, distributing, selling, licensing, hosting or otherwise exploiting the Software primarily for commercial advantage or monetary compensation.
 
-## Patent License
+**1.8. Attribution:** Refers to preserving appropriate copyright notices and acknowledging Uniquator as the original developer of the Software.
 
-The licensor grants you a patent license for the software that
-covers patent claims the licensor can license, or becomes able
-to license, that you would infringe by using the software.
+---
 
-## Noncommercial Purposes
+## 2. License Grant
 
-Any noncommercial purpose is a permitted purpose.
+Subject to compliance with this License, the Licensor grants every User a worldwide, non-exclusive, royalty-free, non-transferable license to:
 
-## Personal Uses
+- Access and view the Software.
+- Download and use the Software for non-commercial purposes.
+- Study and inspect the source code.
+- Modify, adapt and customize the Software.
+- Create derivative works.
+- Redistribute the Original Software.
+- Redistribute Modified Software.
 
-Personal use for research, experiment, and testing for
-the benefit of public knowledge, personal study, private
-entertainment, hobby projects, amateur pursuits, or religious
-observance, without any anticipated commercial application,
-is use for a permitted purpose.
+All permissions granted under this License are subject to the conditions below.
 
-## Noncommercial Organizations
+---
 
-Use by any charitable organization, educational institution,
-public research organization, public safety or health
-organization, environmental protection organization,
-or government institution is use for a permitted purpose
-regardless of the source of funding or obligations resulting
-from the funding.
+## 3. Non-Commercial Use
 
-## Fair Use
+3.1. Users may use the Software for personal, educational, research, experimental, hobby and other non-commercial purposes.
 
-You may have "fair use" rights for the software under the
-law. These terms do not limit them.
+3.2. Users may not use the Software for Commercial Use without obtaining prior written permission from the Licensor.
 
-## No Other Rights
+3.3. Commercial activities include, but are not limited to:
 
-These terms do not allow you to sublicense or transfer any of
-your licenses to anyone else, or prevent the licensor from
-granting licenses to anyone else.  These terms do not imply
-any other licenses.
+- Selling the Software or copies of it.
+- Charging users for access to the Software.
+- Offering the Software as a paid service.
+- Integrating the Software into a commercial product or service.
+- Commercially exploiting Modified Software.
+- Redistributing the Software as part of a paid software package.
 
-## Patent Defense
+3.4. Commercial permission must be obtained separately from Uniquator in writing.
 
-If you make any written claim that the software infringes or
-contributes to infringement of any patent, your patent license
-for the software granted under these terms ends immediately. If
-your company makes such a claim, your patent license ends
-immediately for work on behalf of your company.
+3.5. The Licensor reserves the right to approve, reject or establish separate conditions for commercial licensing requests.
 
-## Violations
+---
 
-The first time you are notified in writing that you have
-violated any of these terms, or done anything with the software
-not covered by your licenses, your licenses can nonetheless
-continue if you come into full compliance with these terms,
-and take practical steps to correct past violations, within
-32 days of receiving notice.  Otherwise, all your licenses
-end immediately.
+## 4. Redistribution
 
-## No Liability
+4.1. Users may redistribute Original Software and Modified Software for non-commercial purposes.
 
-***As far as the law allows, the software comes as is, without
-any warranty or condition, and the licensor will not be liable
-to you for any damages arising out of these terms or the use
-or nature of the software, under any kind of legal claim.***
+4.2. Any redistribution must include:
 
-## Definitions
+- A copy of this License or a link to its official published version.
+- The original copyright notice.
+- Appropriate attribution to Uniquator.
+- Notices identifying modifications made to the Software.
 
-The **licensor** is the individual or entity offering these
-terms, and the **software** is the software the licensor makes
-available under these terms.
+4.3. Users must not remove or alter existing copyright notices or misrepresent themselves as the original developers.
 
-**You** refers to the individual or entity agreeing to these
-terms.
+4.4. Modified Software distributed publicly must remain subject to this License, unless separate written permission is obtained from the Licensor.
 
-**Your company** is any legal entity, sole proprietorship,
-or other kind of organization that you work for, plus all
-organizations that have control over, are under the control of,
-or are under common control with that organization.  **Control**
-means ownership of substantially all the assets of an entity,
-or the power to direct its management and policies by vote,
-contract, or otherwise.  Control can be direct or indirect.
+4.5. Redistribution does not grant recipients any commercial rights.
 
-**Your licenses** are all the licenses granted to you for the
-software under these terms.
+---
 
-**Use** means anything you do with the software requiring one
-of your licenses.
+## 5. Attribution Requirements
+
+5.1. Users must preserve the original copyright notice in redistributed copies.
+
+5.2. Users distributing Modified Software must acknowledge Uniquator as the original developer.
+
+5.3. Appropriate attribution may be provided through:
+
+- A copyright notice in the source code.
+- A LICENSE file.
+- An acknowledgment in the application or documentation.
+- A reference to the original Filenest repository.
+
+5.4. Users must not falsely claim that they independently developed the Original Software.
+
+---
+
+## 6. Branding and Trademarks
+
+6.1. This License permits non-commercial reuse of the Filenest name, logo and associated branding when redistributing or modifying the Software.
+
+6.2. Users may retain the original branding in non-commercial forks and derivative projects.
+
+6.3. Users must not falsely represent their projects as official releases of Filenest or claim endorsement, sponsorship or affiliation with Uniquator.
+
+6.4. This permission does not grant ownership of the trademarks or branding to Users.
+
+6.5. Commercial use of the branding requires separate written permission from the Licensor.
+
+---
+
+## 7. Third-Party Components
+
+7.1. This License applies only to materials owned by or legally licensable by Uniquator.
+
+7.2. Third-party libraries, dependencies, images, fonts, icons and other external materials may be governed by their own licenses.
+
+7.3. Users must comply with the applicable licenses of third-party components.
+
+7.4. Nothing in this License overrides or replaces the licensing terms of third-party materials.
+
+---
+
+## 8. Contributions
+
+8.1. Contributions submitted to the Filenest project are subject to this License unless otherwise agreed in writing.
+
+8.2. Contributors must have the necessary rights to submit their contributions.
+
+8.3. By submitting a contribution, the contributor grants the Licensor permission to incorporate, modify and distribute that contribution as part of the project under this License.
+
+8.4. Contributors retain ownership of their original contributions unless separately agreed otherwise.
+
+---
+
+## 9. Termination
+
+9.1. Any User who violates the conditions of this License may have their permissions terminated.
+
+9.2. Where legally permitted, the Licensor may provide written notice of the violation and a period of 30 days to correct it.
+
+9.3. If the violation is not corrected within the specified period, the Licensor may terminate the permissions granted under this License.
+
+9.4. Upon termination, the User must cease activities requiring permission under this License.
+
+9.5. Termination does not affect the Licensor's ownership of the Software or any rights available under applicable law.
+
+---
+
+## 10. Disclaimer of Warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT OR RELIABILITY.
+
+THE LICENSOR DOES NOT GUARANTEE THAT THE SOFTWARE WILL BE ERROR-FREE, UNINTERRUPTED, SECURE OR COMPATIBLE WITH ALL DEVICES.
+
+---
+
+## 11. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR OTHER DAMAGES ARISING FROM THE USE OR INABILITY TO USE THE SOFTWARE.
+
+NOTHING IN THIS SECTION EXCLUDES LIABILITY THAT CANNOT LAWFULLY BE EXCLUDED.
+
+---
+
+## 12. Commercial Licensing
+
+12.1. Commercial licensing is available only through a separate written agreement with Uniquator.
+
+12.2. The Licensor may establish separate commercial licensing fees, conditions, restrictions and permissions.
+
+12.3. A commercial license granted to one User does not automatically grant commercial rights to any other User.
+
+12.4. For commercial licensing inquiries, contact:
+
+**Uniquator**  
+Website: https://uniquator.github.io
+
+---
+
+## 13. General Provisions
+
+13.1. If any provision of this License is found unenforceable, the remaining provisions shall remain effective to the extent permitted by applicable law.
+
+13.2. Failure to enforce any provision does not constitute a permanent waiver of that provision.
+
+13.3. This License represents the terms under which the Licensor makes the Software available.
+
+13.4. Any additional permissions must be granted explicitly in writing by the Licensor.
+
+---
+
+**End of Uniquator Community License (UCL-1.0)**
+
+Copyright © 2026 Uniquator.
