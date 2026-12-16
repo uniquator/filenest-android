@@ -64,15 +64,9 @@ If you encounter an issue or have an idea for improving Filenest, open an issue 
 
 ## 📄 License
 
-Filenest is licensed under the **Uniquator Community License (UCL-1.0)**.
+Filenest is licensed under the **GPL 3.00**.
 
-The license permits:
-- Personal and educational use.
-- Source code inspection and modification.
-- Non-commercial redistribution of original and modified versions.
-- Non-commercial reuse of Filenest branding, subject to the license terms.
 
-**Commercial use requires prior written permission from Uniquator.**
 
 See [LICENSE](LICENSE) for the complete licensing terms.
 
