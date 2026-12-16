@@ -32,7 +32,7 @@ Filenest is designed with local processing in mind.
 - Certain optional services may require an internet connection.
 - Bug reports may include technical device information to help investigate issues.
 
-See our [Privacy Policy](https://uniquator.github.io/filenest/) for more information.
+See our [Privacy Policy](https://uniquator.github.io/filenest/privacy.html) for more information.
 
 ## 🛠️ Built With
 
@@ -41,7 +41,7 @@ See our [Privacy Policy](https://uniquator.github.io/filenest/) for more informa
 - **Gradle** – Build automation.
 
 ## 📥 Installation
-
+**If this will not work -** Try Downloading with [Download Center](https://uniquator.github.io/filenest/android/download.html)
 1. Visit the [Filenest GitHub repository](https://github.com/uniquator/filenest).
 2. Open the Releases section.
 3. Download an available Android APK.
