@@ -32,7 +32,7 @@ Filenest is designed with local processing in mind.
 - Certain optional services may require an internet connection.
 - Bug reports may include technical device information to help investigate issues.
 
-See our [Privacy Policy](https://uniquator.github.io/filenest/privacy.html) for more information.
+See our [Privacy Policy](https://uniquator.github.io/public/policies/filenest) for Android app for more information.
 
 ## 🛠️ Built With
 
