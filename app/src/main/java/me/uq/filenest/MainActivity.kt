@@ -227,32 +227,12 @@ class MainActivity : ComponentActivity() {
 
     private fun getSharedImageUris(intent: Intent): List<Uri> {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
-        
-        val uris = mutableListOf<Uri>()
-        if (intent.action == Intent.ACTION_SEND) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.add(it) }
-            }
-        } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
-            }
-        }
-        
+        val uris = FileUtils.extractUrisFromIntent(intent)
         if (uris.isEmpty()) return emptyList()
 
         val mimeType = intent.type
         val allImages = mimeType?.startsWith("image/") == true || uris.all { uri ->
-            val type = contentResolver.getType(uri)
-            type?.startsWith("image/") == true || listOf(".jpg", ".jpeg", ".png", ".webp").any { 
-                uri.toString().lowercase().endsWith(it) 
-            }
+            FileUtils.isSupportedImage(this, uri)
         }
         
         return if (allImages) uris else emptyList()
@@ -272,36 +252,17 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            val uris = mutableListOf<Uri>()
-            if (intent.action == Intent.ACTION_SEND) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.add(it) }
-                }
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
-                }
-            }
+            val uris = FileUtils.extractUrisFromIntent(intent)
 
             if (uris.isNotEmpty()) {
                 val mimeType = intent.type
                 
                 val isPdf = mimeType == "application/pdf" || uris.all { uri ->
-                    val type = contentResolver.getType(uri)
-                    type == "application/pdf" || uri.toString().lowercase().endsWith(".pdf")
+                    FileUtils.isPdfUri(this, uri, mimeType)
                 }
                 
                 val isImage = mimeType?.startsWith("image/") == true || uris.all { uri ->
-                    val type = contentResolver.getType(uri)
-                    type?.startsWith("image/") == true || listOf(".jpg", ".jpeg", ".png", ".webp").any { 
-                        uri.toString().lowercase().endsWith(it) 
-                    }
+                    FileUtils.isSupportedImage(this, uri)
                 }
 
                 when {
@@ -313,15 +274,8 @@ class MainActivity : ComponentActivity() {
                         // Multiple PDFs: PDF Merge
                         val mergeIntent = Intent(this, PdfMergeActivity::class.java).apply {
                             putParcelableArrayListExtra("INITIAL_URIS", ArrayList(uris))
-                            if (uris.isNotEmpty()) {
-                                clipData = ClipData.newRawUri("PDFs", uris[0]).apply {
-                                    for (i in 1 until uris.size) {
-                                        addItem(ClipData.Item(uris[i]))
-                                    }
-                                }
-                            }
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
+                        FileUtils.attachClipData(mergeIntent, uris, "PDFs")
                         startActivity(mergeIntent)
                         finish()
                     }
@@ -329,8 +283,8 @@ class MainActivity : ComponentActivity() {
                         // Image(s): Go to HomeActivity for tool selection
                         val homeIntent = Intent(this, HomeActivity::class.java).apply {
                             putParcelableArrayListExtra("SHARED_IMAGES", ArrayList(uris))
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
+                        FileUtils.attachClipData(homeIntent, uris, "SHARED_IMAGES")
                         startActivity(homeIntent)
                         finish()
                     }

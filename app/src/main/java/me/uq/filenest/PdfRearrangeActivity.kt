@@ -78,12 +78,13 @@ data class PdfPageItem(
 class PdfRearrangeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUri = extracted.firstOrNull()
 
         enableEdgeToEdge()
         setContent {
@@ -92,7 +93,7 @@ class PdfRearrangeActivity : ComponentActivity() {
             FilenestTheme(themeMode = themeMode) {
                 PdfRearrangeScreen(
                     onBack = { finish() },
-                    initialUri = initialUris?.firstOrNull()
+                    initialUri = initialUri
                 )
             }
         }
@@ -118,36 +119,28 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
 
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    initialUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (e: Exception) {}
-            
-            val encrypted = withContext(Dispatchers.IO) {
-                FileUtils.isPdfEncrypted(context, initialUri)
-            }
-            
-            val name = FileUtils.getFileName(context, initialUri)
-            val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, initialUri)
-            val size = FileUtils.getFileSize(context, initialUri)
-            selectedPdf = PdfInfo(initialUri, name, pageCount, size, isEncrypted = encrypted)
-
-            if (encrypted) {
-                showPasswordDialog = true
-            } else {
-                isLoadingPages = true
-                val count = withContext(Dispatchers.IO) {
-                    FileUtils.getPdfPageCount(context, initialUri)
+            withContext(Dispatchers.IO) {
+                val cachedUri = FileUtils.copyUriToCache(context, initialUri)
+                val encrypted = FileUtils.isPdfEncrypted(context, cachedUri)
+                val name = FileUtils.getFileName(context, cachedUri)
+                val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, cachedUri)
+                val size = FileUtils.getFileSize(context, cachedUri)
+                val pageItems = if (!encrypted && pageCount > 0) {
+                    (0 until pageCount).map { PdfPageItem(originalIndex = it) }
+                } else emptyList()
+                
+                withContext(Dispatchers.Main) {
+                    currentUri = cachedUri
+                    selectedPdf = PdfInfo(cachedUri, name, pageCount, size, isEncrypted = encrypted)
+                    if (encrypted) {
+                        showPasswordDialog = true
+                    } else if (pageCount > 0) {
+                        pages = pageItems
+                    } else {
+                        selectedPdf = null
+                        Toast.makeText(context, "Failed to load PDF pages", Toast.LENGTH_SHORT).show()
+                    }
                 }
-                if (count > 0) {
-                    pages = (0 until count).map { PdfPageItem(originalIndex = it) }
-                } else {
-                    selectedPdf = null
-                    Toast.makeText(context, "Failed to load PDF pages", Toast.LENGTH_SHORT).show()
-                }
-                isLoadingPages = false
             }
         }
     }
@@ -854,7 +847,7 @@ private suspend fun loadSinglePdfPage(context: android.content.Context, uri: Uri
     return withContext(Dispatchers.IO) {
         val pdfiumCore = PdfiumCore(context)
         try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            FileUtils.openFileDescriptor(context, uri, "r")?.use { pfd ->
                 val pdfDocument = try {
                     pdfiumCore.newDocument(pfd)
                 } catch (e: Exception) {
@@ -932,7 +925,7 @@ private suspend fun getPageThumbnail(context: Context, uri: Uri, pageIndex: Int)
     return withContext(Dispatchers.IO) {
         val pdfiumCore = PdfiumCore(context)
         try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            FileUtils.openFileDescriptor(context, uri, "r")?.use { pfd ->
                 val pdfDocument = try {
                     pdfiumCore.newDocument(pfd)
                 } catch (e: Exception) {
@@ -981,7 +974,7 @@ private suspend fun rearrangePdf(context: android.content.Context, pdf: PdfInfo,
 
             val uri = FileUtils.getTargetUri(context, fileName, "application/pdf", "PDF")
             if (uri != null) {
-                val inputStream = context.contentResolver.openInputStream(pdf.uri) ?: return@withContext null
+                val inputStream = FileUtils.openInputStream(context, pdf.uri) ?: return@withContext null
                 reader = PdfReader(inputStream)
                 
                 context.contentResolver.openOutputStream(uri)?.use { os ->

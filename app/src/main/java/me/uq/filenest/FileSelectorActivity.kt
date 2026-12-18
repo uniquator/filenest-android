@@ -152,7 +152,12 @@ fun FileSelectorScreen(
                     }
                 }
                 if (uris.isNotEmpty()) {
-                    onFilesSelected(uris.distinct())
+                    scope.launch(Dispatchers.IO) {
+                        val cachedUris = uris.distinct().map { FileUtils.copyUriToCache(context, it) }
+                        withContext(Dispatchers.Main) {
+                            onFilesSelected(cachedUris)
+                        }
+                    }
                 }
             }
         }

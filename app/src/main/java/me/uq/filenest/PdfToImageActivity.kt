@@ -49,12 +49,14 @@ class PdfToImageActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val pdfUri = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        val extracted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
+            intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val pdfUri = extracted.firstOrNull()
+
         setContent {
             FilenestTheme {
                 PdfToImageScreen(
@@ -95,24 +97,19 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
 
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    initialUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (e: Exception) {}
-            
-            val encrypted = withContext(Dispatchers.IO) {
-                FileUtils.isPdfEncrypted(context, initialUri)
-            }
-
-            val name = FileUtils.getFileName(context, initialUri)
-            val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, initialUri)
-            val size = FileUtils.getFileSize(context, initialUri)
-            selectedPdf = PdfInfo(initialUri, name, pageCount, size, isEncrypted = encrypted)
-
-            if (encrypted) {
-                showPasswordDialog = true
+            withContext(Dispatchers.IO) {
+                val cachedUri = FileUtils.copyUriToCache(context, initialUri)
+                val encrypted = FileUtils.isPdfEncrypted(context, cachedUri)
+                val name = FileUtils.getFileName(context, cachedUri)
+                val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, cachedUri)
+                val size = FileUtils.getFileSize(context, cachedUri)
+                withContext(Dispatchers.Main) {
+                    currentUri = cachedUri
+                    selectedPdf = PdfInfo(cachedUri, name, pageCount, size, isEncrypted = encrypted)
+                    if (encrypted) {
+                        showPasswordDialog = true
+                    }
+                }
             }
         }
     }
@@ -678,7 +675,7 @@ private suspend fun convertPdfToImages(
         var pdfDocument: com.shockwave.pdfium.PdfDocument? = null
         var finalPath = ""
         try {
-            val fd = context.contentResolver.openFileDescriptor(pdfInfo.uri, "r")
+            val fd = FileUtils.openFileDescriptor(context, pdfInfo.uri, "r")
                 ?: return@withContext ConversionResult(emptyList(), "")
             
             val now = Date()

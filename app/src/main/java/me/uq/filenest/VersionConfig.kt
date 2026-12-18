@@ -1,5 +1,5 @@
 package me.uq.filenest
 
 object VersionConfig {
-    const val VERSION_NAME = "1.9"
+    val VERSION_NAME: String = me.uq.filenest.BuildConfig.VERSION_NAME
 }

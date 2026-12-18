@@ -49,12 +49,13 @@ enum class ConvertedImageFormat(val extension: String, val mimeType: String, val
 class ImageConverterActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUris = if (extracted.isNotEmpty()) extracted else null
 
         enableEdgeToEdge()
         setContent {
@@ -80,7 +81,12 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
 
     LaunchedEffect(initialUris) {
         if (!initialUris.isNullOrEmpty()) {
-            selectedImages = initialUris
+            withContext(Dispatchers.IO) {
+                val cachedUris = initialUris.map { FileUtils.copyUriToCache(context, it) }
+                withContext(Dispatchers.Main) {
+                    selectedImages = cachedUris
+                }
+            }
         }
     }
 
@@ -122,8 +128,13 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 }
 
                 if (uris.isNotEmpty()) {
-                    selectedImages = selectedImages + uris
-                    convertedFiles = emptyList()
+                    scope.launch(Dispatchers.IO) {
+                        val cachedUris = uris.map { FileUtils.copyUriToCache(context, it) }
+                        withContext(Dispatchers.Main) {
+                            selectedImages = selectedImages + cachedUris
+                            convertedFiles = emptyList()
+                        }
+                    }
                 }
             }
         }
@@ -482,12 +493,12 @@ private suspend fun convertImages(
             try {
                 // 1. Get orientation and dimensions without loading full bitmap
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                FileUtils.openInputStream(context, uri)?.use { inputStream ->
                     BitmapFactory.decodeStream(inputStream, null, options)
                 }
 
                 val rotation = try {
-                    context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                    FileUtils.openInputStream(context, uri)?.use { exifStream ->
                         val exif = ExifInterface(exifStream)
                         when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                             ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -514,7 +525,7 @@ private suspend fun convertImages(
                     }
                 }
 
-                val bitmap = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                val bitmap = FileUtils.openInputStream(context, uri)?.use { inputStream ->
                     val originalBitmap = BitmapFactory.decodeStream(inputStream, null, decodeOptions)
                     
                     if (rotation != 0f && originalBitmap != null) {

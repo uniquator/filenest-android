@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Filenest"
+rootProject.name = "filenest-android"
 include(":app")

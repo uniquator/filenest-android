@@ -1,0 +1,6 @@
+## Location of the Android SDK on your local system.
+# Replace the path below with your actual Android SDK installation path.
+# Windows example: sdk.dir=C\:\\Users\\YOUR_USERNAME\\AppData\\Local\\Android\\Sdk
+# macOS/Linux example: sdk.dir=/Users/YOUR_USERNAME/Library/Android/sdk
+
+sdk.dir=YOUR_LOCAL_ANDROID_SDK_PATH

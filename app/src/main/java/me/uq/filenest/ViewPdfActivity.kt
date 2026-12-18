@@ -46,17 +46,18 @@ import java.util.concurrent.ConcurrentHashMap
 class ViewPdfActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-        } ?: intent.data
+        } ?: intent.data ?: FileUtils.extractUrisFromIntent(intent).firstOrNull()
 
-        if (uri == null) {
+        if (extracted == null) {
             finish()
             return
         }
+        val uri = extracted
         
         val fromSharesheet = intent.getBooleanExtra("FROM_SHARESHEET", false)
         
@@ -105,7 +106,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                 bitmapCache.values.forEach { it.recycle() }
                 bitmapCache.clear()
 
-                val parcelFileDescriptor = context.contentResolver.openFileDescriptor(targetUri, "r")
+                val parcelFileDescriptor = FileUtils.openFileDescriptor(context, targetUri, "r")
                 if (parcelFileDescriptor != null) {
                     pfd = parcelFileDescriptor
                     pdfRenderer = PdfRenderer(parcelFileDescriptor)
@@ -126,17 +127,20 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
     }
 
     LaunchedEffect(uri) {
-        val protected = withContext(Dispatchers.IO) {
-            FileUtils.isPdfEncrypted(context, uri)
-        }
-
-        if (protected) {
-            isProtected = true
-            showPasswordDialog = true
-        } else {
-            loadPdf(uri)
-            if (fromSharesheet) {
-                showToolDialog = true
+        withContext(Dispatchers.IO) {
+            val cachedUri = FileUtils.copyUriToCache(context, uri)
+            val protected = FileUtils.isPdfEncrypted(context, cachedUri)
+            withContext(Dispatchers.Main) {
+                currentUri = cachedUri
+                if (protected) {
+                    isProtected = true
+                    showPasswordDialog = true
+                } else {
+                    loadPdf(cachedUri)
+                    if (fromSharesheet) {
+                        showToolDialog = true
+                    }
+                }
             }
         }
     }

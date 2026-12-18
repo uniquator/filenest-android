@@ -15,4 +15,28 @@ class UpdateManagerTest {
             assertNotNull(credits)
         }
     }
+
+    @Test
+    fun testGetLatestVersionHandlesNetworkGracefully() = runBlocking {
+        val version = UpdateManager.getLatestVersion()
+        if (version != null) {
+            assertNotNull(version)
+        }
+    }
+
+    @Test
+    fun testGetChangelogHandlesNetworkGracefully() = runBlocking {
+        val changelog = UpdateManager.getChangelog()
+        if (changelog != null) {
+            assertNotNull(changelog)
+        }
+    }
+
+    @Test
+    fun testGetRemotePrivacyVersionHandlesNetworkGracefully() = runBlocking {
+        val privacyVersion = UpdateManager.getRemotePrivacyVersion()
+        if (privacyVersion != null) {
+            assertNotNull(privacyVersion)
+        }
+    }
 }

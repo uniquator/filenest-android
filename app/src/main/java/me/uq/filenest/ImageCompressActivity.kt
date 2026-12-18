@@ -47,12 +47,13 @@ import java.util.*
 class ImageCompressActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUris = if (extracted.isNotEmpty()) extracted else null
 
         enableEdgeToEdge()
         setContent {
@@ -86,9 +87,14 @@ fun ImageCompressScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
 
     LaunchedEffect(initialUris) {
         if (!initialUris.isNullOrEmpty()) {
-            val uri = initialUris.first()
-            selectedImages = listOf(uri)
-            originalSize = FileUtils.getFileSize(context, uri)
+            withContext(Dispatchers.IO) {
+                val cachedUri = FileUtils.copyUriToCache(context, initialUris.first())
+                val size = FileUtils.getFileSize(context, cachedUri)
+                withContext(Dispatchers.Main) {
+                    selectedImages = listOf(cachedUri)
+                    originalSize = size
+                }
+            }
         }
     }
 
@@ -100,12 +106,20 @@ fun ImageCompressScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            if (FileUtils.isSupportedImage(context, uri)) {
-                selectedImages = listOf(uri)
-                compressedFiles = emptyList()
-                originalSize = FileUtils.getFileSize(context, uri)
-            } else {
-                Toast.makeText(context, "Unsupported Files Selected. Only select Images", Toast.LENGTH_SHORT).show()
+            scope.launch(Dispatchers.IO) {
+                if (FileUtils.isSupportedImage(context, uri)) {
+                    val cachedUri = FileUtils.copyUriToCache(context, uri)
+                    val size = FileUtils.getFileSize(context, cachedUri)
+                    withContext(Dispatchers.Main) {
+                        selectedImages = listOf(cachedUri)
+                        compressedFiles = emptyList()
+                        originalSize = size
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Unsupported Files Selected. Only select Images", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
@@ -598,7 +612,7 @@ private suspend fun compressImageWithTargetSize(
 
 private fun loadRotatedBitmap(context: Context, uri: Uri): Bitmap? {
     return try {
-        context.contentResolver.openInputStream(uri)?.use { inputStream ->
+        FileUtils.openInputStream(context, uri)?.use { inputStream ->
             val bytes = inputStream.readBytes()
             val originalBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             

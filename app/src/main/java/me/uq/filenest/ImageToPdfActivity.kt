@@ -108,12 +108,13 @@ data class ImageItem(
 class ImageToPdfActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUris = if (extracted.isNotEmpty()) extracted else null
 
         enableEdgeToEdge()
         setContent {
@@ -138,17 +139,14 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
 
     LaunchedEffect(initialUris) {
         if (!initialUris.isNullOrEmpty()) {
-            val nextOrientation = Orientation.PORTRAIT // Default orientation
-            val newImages = initialUris.map { uri ->
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (e: Exception) {}
-                ImageItem(uri, nextOrientation)
+            withContext(Dispatchers.IO) {
+                val cachedUris = initialUris.map { FileUtils.copyUriToCache(context, it) }
+                val nextOrientation = Orientation.PORTRAIT
+                val newImages = cachedUris.map { ImageItem(it, nextOrientation) }
+                withContext(Dispatchers.Main) {
+                    selectedImages = newImages
+                }
             }
-            selectedImages = newImages
         }
     }
     var isConverting by remember { mutableStateOf(false) }
@@ -240,33 +238,28 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val supportedUris = uris.filter { FileUtils.isSupportedImage(context, it) }
-            val unsupportedCount = uris.size - supportedUris.size
+            scope.launch(Dispatchers.IO) {
+                val supportedUris = uris.filter { FileUtils.isSupportedImage(context, it) }
+                val unsupportedCount = uris.size - supportedUris.size
+                val cachedUris = supportedUris.map { FileUtils.copyUriToCache(context, it) }
 
-            if (supportedUris.isNotEmpty()) {
-                if (unsupportedCount > 0) {
-                    val msg = if (unsupportedCount == 1) "1 unsupported file omitted" else "$unsupportedCount unsupported files omitted"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-                supportedUris.forEach { uri ->
-                    try {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                    } catch (e: Exception) {
-                        // Non-document URIs don't support persistable permission
+                withContext(Dispatchers.Main) {
+                    if (unsupportedCount > 0 && supportedUris.isNotEmpty()) {
+                        val msg = if (unsupportedCount == 1) "1 unsupported file omitted" else "$unsupportedCount unsupported files omitted"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    } else if (supportedUris.isEmpty() && unsupportedCount > 0) {
+                        Toast.makeText(context, "Unsupported Files Selected. Only select Images", Toast.LENGTH_SHORT).show()
+                    }
+                    if (cachedUris.isNotEmpty()) {
+                        selectedImages = selectedImages + cachedUris.map { ImageItem(it, selectedOrientation) }
+                        convertedFileUri = null
+                        hasConvertedAtLeastOnce = false
+                        lastImages = null
+                        lastPageSize = null
+                        lastOrientation = null
+                        lastQualityPreset = null
                     }
                 }
-                selectedImages = selectedImages + supportedUris.map { ImageItem(it, selectedOrientation) }
-                convertedFileUri = null
-                hasConvertedAtLeastOnce = false
-                lastImages = null
-                lastPageSize = null
-                lastOrientation = null
-                lastQualityPreset = null
-            } else if (unsupportedCount > 0) {
-                Toast.makeText(context, "Unsupported Files Selected. Only select Images", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -932,6 +925,7 @@ private suspend fun convertImagesToPdf(
                 }
 
                 document.open()
+                var pagesAdded = 0
 
                 for ((index, item) in items.withIndex()) {
                     onProgress(index + 1)
@@ -940,7 +934,7 @@ private suspend fun convertImagesToPdf(
                         val options = BitmapFactory.Options().apply {
                             inJustDecodeBounds = true
                         }
-                        context.contentResolver.openInputStream(item.uri)?.use { stream ->
+                        FileUtils.openInputStream(context, item.uri)?.use { stream ->
                             BitmapFactory.decodeStream(stream, null, options)
                         }
 
@@ -967,7 +961,7 @@ private suspend fun convertImagesToPdf(
                             this.inPreferredConfig = Bitmap.Config.RGB_565
                         }
 
-                        val initialBitmap = context.contentResolver.openInputStream(item.uri)?.use { stream ->
+                        val initialBitmap = FileUtils.openInputStream(context, item.uri)?.use { stream ->
                             BitmapFactory.decodeStream(stream, null, decodeOptions)
                         } ?: continue
 
@@ -988,7 +982,7 @@ private suspend fun convertImagesToPdf(
 
                         // Apply EXIF rotation after downscaling to minimize RAM usage
                         val rotation = try {
-                            context.contentResolver.openInputStream(item.uri)?.use { exifStream ->
+                            FileUtils.openInputStream(context, item.uri)?.use { exifStream ->
                                 val exif = ExifInterface(exifStream)
                                 when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                                     ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -1064,12 +1058,22 @@ private suspend fun convertImagesToPdf(
                         itextImage.setAbsolutePosition(x, y)
 
                         document.add(itextImage)
+                        pagesAdded++
                     } finally {
                         bitmapToProcess?.recycle()
                         System.gc()
                     }
                 }
-                document.close()
+                if (pagesAdded > 0) {
+                    try {
+                        document.close()
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                } else {
+                    try { document.close() } catch (_: Exception) {}
+                    return@withContext null
+                }
             }
 
             val uri = FileUtils.getTargetUri(context, fileName, "application/pdf", "PDF")

@@ -45,12 +45,13 @@ import java.util.Locale
 class PdfProtectActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUri = extracted.firstOrNull()
 
         enableEdgeToEdge()
         setContent {
@@ -59,7 +60,7 @@ class PdfProtectActivity : ComponentActivity() {
             FilenestTheme(themeMode = themeMode) {
                 PdfProtectScreen(
                     onBack = { finish() },
-                    initialUri = initialUris?.firstOrNull()
+                    initialUri = initialUri
                 )
             }
         }
@@ -83,24 +84,19 @@ fun PdfProtectScreen(onBack: () -> Unit, initialUri: Uri? = null) {
 
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    initialUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (e: Exception) {}
-
-            val encrypted = withContext(Dispatchers.IO) {
-                FileUtils.isPdfEncrypted(context, initialUri)
-            }
-            
-            val name = FileUtils.getFileName(context, initialUri)
-            val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, initialUri)
-            val size = FileUtils.getFileSize(context, initialUri)
-            selectedPdf = PdfInfo(initialUri, name, pageCount, size, isEncrypted = encrypted)
-
-            if (encrypted) {
-                showPasswordDialog = true
+            withContext(Dispatchers.IO) {
+                val cachedUri = FileUtils.copyUriToCache(context, initialUri)
+                val encrypted = FileUtils.isPdfEncrypted(context, cachedUri)
+                val name = FileUtils.getFileName(context, cachedUri)
+                val pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, cachedUri)
+                val size = FileUtils.getFileSize(context, cachedUri)
+                withContext(Dispatchers.Main) {
+                    currentUri = cachedUri
+                    selectedPdf = PdfInfo(cachedUri, name, pageCount, size, isEncrypted = encrypted)
+                    if (encrypted) {
+                        showPasswordDialog = true
+                    }
+                }
             }
         }
     }
@@ -552,7 +548,7 @@ private suspend fun protectPdf(context: android.content.Context, pdf: PdfInfo, p
             tempOutFile = File(context.cacheDir, "temp_protected.pdf")
 
             // 2. Safely copy the Android URI data into our temp input file
-            context.contentResolver.openInputStream(pdf.uri)?.use { input ->
+            FileUtils.openInputStream(context, pdf.uri)?.use { input ->
                 tempInFile.outputStream().use { output ->
                     input.copyTo(output)
                 }

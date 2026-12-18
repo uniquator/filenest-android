@@ -53,12 +53,13 @@ import java.util.Locale
 class PdfMergeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialUris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val extracted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayListExtra("INITIAL_URIS", Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>("INITIAL_URIS")
-        }
+        } ?: FileUtils.extractUrisFromIntent(intent)
+        val initialUris = if (extracted.isNotEmpty()) extracted else null
 
         enableEdgeToEdge()
         setContent {
@@ -83,27 +84,22 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
 
     LaunchedEffect(initialUris) {
         if (!initialUris.isNullOrEmpty()) {
-            val loadedPdfs = initialUris.map { uri ->
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+            withContext(Dispatchers.IO) {
+                val cachedUris = initialUris.map { FileUtils.copyUriToCache(context, it) }
+                val loadedPdfs = cachedUris.map { uri ->
+                    val encrypted = FileUtils.isPdfEncrypted(context, uri)
+                    PdfInfo(
+                        uri = uri,
+                        name = FileUtils.getFileName(context, uri),
+                        pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, uri),
+                        size = FileUtils.getFileSize(context, uri),
+                        isEncrypted = encrypted
                     )
-                } catch (e: Exception) {}
-                
-                val encrypted = withContext(Dispatchers.IO) {
-                    FileUtils.isPdfEncrypted(context, uri)
                 }
-                
-                PdfInfo(
-                    uri = uri,
-                    name = FileUtils.getFileName(context, uri),
-                    pageCount = if (encrypted) 0 else FileUtils.getPdfPageCount(context, uri),
-                    size = FileUtils.getFileSize(context, uri),
-                    isEncrypted = encrypted
-                )
+                withContext(Dispatchers.Main) {
+                    selectedPdfs = loadedPdfs
+                }
             }
-            selectedPdfs = loadedPdfs
         }
     }
     var isMerging by remember { mutableStateOf(false) }
@@ -641,7 +637,7 @@ private suspend fun mergePdfs(
                     }
                     
                     try {
-                        val inputStream = context.contentResolver.openInputStream(pdfInfo.uri)
+                        val inputStream = FileUtils.openInputStream(context, pdfInfo.uri)
                         if (inputStream != null) {
                             val reader = try {
                                 ITextPdfReader(inputStream)

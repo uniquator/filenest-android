@@ -12,16 +12,72 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 
+data class CachedApkInfo(
+    val version: String,
+    val timestamp: Long,
+    val file: File
+)
+
 object UpdateManager {
     private const val PREFS_NAME = "filenest_prefs"
     private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
     private const val KEY_PRIVACY_VERSION = "privacy_policy_version"
+    private const val KEY_CACHED_APK_VERSION = "cached_apk_version"
+    private const val KEY_CACHED_APK_TIMESTAMP = "cached_apk_timestamp"
     
     private const val UPDATE_URL = "https://uniquator.github.io/filenest/android/lver.txt"
     private const val CHANGELOG_URL = "https://uniquator.github.io/filenest/android/changelog.txt"
     private const val PRIVACY_VERSION_URL = "https://uniquator.github.io/filenest/android/privacypolicyversion.txt"
     private const val APK_URL = "https://uniquator.github.io/filenest/android/latest-filenest.apk"
     private const val CREDITS_URL = "https://uniquator.github.io/filenest/android/credits.txt"
+
+    fun getApkFile(context: Context): File {
+        return File(context.cacheDir, "latest-filenest.apk")
+    }
+
+    fun getCachedApkInfo(context: Context): CachedApkInfo? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val version = prefs.getString(KEY_CACHED_APK_VERSION, null) ?: return null
+        val timestamp = prefs.getLong(KEY_CACHED_APK_TIMESTAMP, 0L)
+        val currentTime = System.currentTimeMillis()
+        val apkFile = getApkFile(context)
+
+        // Expire after 24 hours or if file missing
+        if (!apkFile.exists() || (currentTime - timestamp) > 24 * 60 * 60 * 1000L) {
+            clearCachedApk(context)
+            return null
+        }
+
+        // If installed app version is already >= cached version, clear cache
+        val currentVer = VersionConfig.VERSION_NAME.toDoubleOrNull() ?: 0.0
+        val cachedVer = version.toDoubleOrNull() ?: 0.0
+        if (cachedVer <= currentVer) {
+            clearCachedApk(context)
+            return null
+        }
+
+        return CachedApkInfo(version, timestamp, apkFile)
+    }
+
+    fun saveCachedApkInfo(context: Context, version: String) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_CACHED_APK_VERSION, version)
+            .putLong(KEY_CACHED_APK_TIMESTAMP, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun clearCachedApk(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(KEY_CACHED_APK_VERSION)
+            .remove(KEY_CACHED_APK_TIMESTAMP)
+            .apply()
+        val apkFile = getApkFile(context)
+        if (apkFile.exists()) {
+            try { apkFile.delete() } catch (_: Exception) {}
+        }
+    }
 
     fun shouldCheckForUpdate(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -93,10 +149,11 @@ object UpdateManager {
         prefs.edit().putInt(KEY_PRIVACY_VERSION, version).apply()
     }
 
-    fun downloadAndInstallApk(
+    fun downloadApk(
         context: Context,
+        version: String,
         onProgress: (Float) -> Unit,
-        onSuccess: () -> Unit,
+        onSuccess: (File) -> Unit,
         onFailure: (String) -> Unit
     ) {
         val client = OkHttpClient()
@@ -118,7 +175,7 @@ object UpdateManager {
                     return
                 }
 
-                val apkFile = File(context.cacheDir, "latest-filenest.apk")
+                val apkFile = getApkFile(context)
                 try {
                     val inputStream: InputStream = body.byteStream()
                     val outputStream = FileOutputStream(apkFile)
@@ -140,9 +197,10 @@ object UpdateManager {
                     outputStream.close()
                     inputStream.close()
 
+                    saveCachedApkInfo(context, version)
+
                     (context as? ComponentActivity)?.runOnUiThread {
-                        onSuccess()
-                        installApk(context, apkFile)
+                        onSuccess(apkFile)
                     }
                 } catch (e: Exception) {
                     (context as? ComponentActivity)?.runOnUiThread { onFailure("Write error") }
@@ -151,7 +209,26 @@ object UpdateManager {
         })
     }
 
-    private fun installApk(context: Context, file: File) {
+    fun downloadAndInstallApk(
+        context: Context,
+        onProgress: (Float) -> Unit,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit,
+        version: String = "1.0"
+    ) {
+        downloadApk(
+            context = context,
+            version = version,
+            onProgress = onProgress,
+            onSuccess = { file ->
+                onSuccess()
+                installApk(context, file)
+            },
+            onFailure = onFailure
+        )
+    }
+
+    fun installApk(context: Context, file: File = getApkFile(context)) {
         try {
             val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {

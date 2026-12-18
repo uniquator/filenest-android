@@ -13,27 +13,136 @@ import java.io.FileOutputStream
 
 
 object FileUtils {
+    fun extractUrisFromIntent(intent: android.content.Intent): List<Uri> {
+        val uris = LinkedHashSet<Uri>()
+        
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
+            intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.add(it) }
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+        }
+        
+        intent.clipData?.let { clipData ->
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        }
+        
+        intent.data?.let { uris.add(it) }
+        
+        return uris.toList()
+    }
+
+    fun attachClipData(intent: android.content.Intent, uris: List<Uri>, label: String = "Files"): android.content.Intent {
+        val validUris = uris.filterNotNull()
+        if (validUris.isNotEmpty()) {
+            val clipData = android.content.ClipData.newRawUri(label, validUris.first()).apply {
+                for (i in 1 until validUris.size) {
+                    addItem(android.content.ClipData.Item(validUris[i]))
+                }
+            }
+            intent.clipData = clipData
+        }
+        return intent
+    }
+
+    fun openInputStream(context: Context, uri: Uri): java.io.InputStream? {
+        return try {
+            if (uri.scheme == "file") {
+                val path = uri.path
+                if (path != null && File(path).exists()) {
+                    java.io.FileInputStream(File(path))
+                } else null
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    fun openFileDescriptor(context: Context, uri: Uri, mode: String = "r"): android.os.ParcelFileDescriptor? {
+        return try {
+            if (uri.scheme == "file") {
+                val path = uri.path
+                if (path != null && File(path).exists()) {
+                    android.os.ParcelFileDescriptor.open(File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                } else null
+            } else {
+                context.contentResolver.openFileDescriptor(uri, mode)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    suspend fun copyUriToCache(context: Context, uri: Uri): Uri {
+        if (uri.scheme == "file") return uri
+        return withContext(Dispatchers.IO) {
+            try {
+                val fileName = getFileName(context, uri)
+                val extension = fileName.substringAfterLast('.', "")
+                val prefix = if (extension.isNotEmpty()) "shared_" else "shared_file"
+                val suffix = if (extension.isNotEmpty()) ".$extension" else ""
+                val tempFile = File(context.cacheDir, "${prefix}_${System.currentTimeMillis()}_${(100..999).random()}$suffix")
+                
+                openInputStream(context, uri)?.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (tempFile.exists() && tempFile.length() > 0) {
+                    Uri.fromFile(tempFile)
+                } else {
+                    uri
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                uri
+            }
+        }
+    }
+
+    fun isPdfUri(context: Context, uri: Uri, intentMimeType: String? = null): Boolean {
+        if (intentMimeType == "application/pdf" || intentMimeType?.contains("pdf") == true) return true
+        val type = try { context.contentResolver.getType(uri)?.lowercase() } catch (e: Exception) { null }
+        if (type == "application/pdf" || type?.contains("pdf") == true) return true
+        val fileName = getFileName(context, uri).lowercase()
+        val path = (uri.path ?: "").lowercase()
+        return fileName.endsWith(".pdf") || path.endsWith(".pdf")
+    }
+
     fun getFileName(context: Context, uri: Uri): String {
         var result: String? = null
         if (uri.scheme == "content") {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index != -1) result = cursor.getString(index)
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index != -1) result = cursor.getString(index)
+                    }
                 }
-            }
+            } catch (e: Exception) {}
         }
         return result ?: uri.path?.substringAfterLast('/') ?: "Document.pdf"
     }
 
     fun getFileSize(context: Context, uri: Uri): Long {
         if (uri.scheme == "content") {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (index != -1) return cursor.getLong(index)
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (index != -1) return cursor.getLong(index)
+                    }
                 }
-            }
+            } catch (e: Exception) {}
         } else if (uri.scheme == "file") {
             uri.path?.let { return File(it).length() }
         }
@@ -41,7 +150,7 @@ object FileUtils {
     }
 
     fun isSupportedImage(context: Context, uri: Uri): Boolean {
-        val mimeType = context.contentResolver.getType(uri)?.lowercase()
+        val mimeType = try { context.contentResolver.getType(uri)?.lowercase() } catch (e: Exception) { null }
         val fileName = getFileName(context, uri).lowercase()
 
         // Reject Videos
@@ -62,7 +171,7 @@ object FileUtils {
 
     fun getPdfPageCount(context: Context, uri: Uri): Int {
         return try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            openFileDescriptor(context, uri, "r")?.use { pfd ->
                 val pdfiumCore = com.shockwave.pdfium.PdfiumCore(context)
                 val pdfDocument = try {
                     pdfiumCore.newDocument(pfd)
@@ -86,7 +195,7 @@ object FileUtils {
                 
                 // Fallback to iText if Pdfium failed
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    openInputStream(context, uri)?.use { inputStream ->
                         val reader = PdfReader(inputStream)
                         val count = reader.numberOfPages
                         reader.close()
@@ -102,7 +211,7 @@ object FileUtils {
     fun isPdfEncrypted(context: Context, uri: Uri): Boolean {
         // Try built-in PdfRenderer first as it's reliable for "needs password to open"
         try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            openFileDescriptor(context, uri, "r")?.use { pfd ->
                 try {
                     android.graphics.pdf.PdfRenderer(pfd).use { }
                     return false // Opened successfully!
@@ -115,7 +224,7 @@ object FileUtils {
         } catch (e: Exception) {}
 
         return try {
-            context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            openInputStream(context, uri)?.use { inputStream ->
                 // Try opening it without a password. 
                 // If it succeeds, it doesn't need a password to be READ.
                 val reader = PdfReader(inputStream)
@@ -135,7 +244,7 @@ object FileUtils {
             try {
                 // 1. Create a temporary physical file for the input
                 tempInFile = File(context.cacheDir, "temp_unlock_src_${System.currentTimeMillis()}.pdf")
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                openInputStream(context, uri)?.use { input ->
                     tempInFile.outputStream().use { output ->
                         input.copyTo(output)
                     }

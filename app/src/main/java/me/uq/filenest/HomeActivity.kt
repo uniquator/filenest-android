@@ -18,7 +18,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.net.Uri
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -113,6 +116,17 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
 
     var sharedImages by remember { mutableStateOf(initialSharedImages) }
 
+    LaunchedEffect(initialSharedImages) {
+        if (initialSharedImages.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                val cached = initialSharedImages.map { FileUtils.copyUriToCache(context, it) }
+                withContext(Dispatchers.Main) {
+                    sharedImages = cached
+                }
+            }
+        }
+    }
+
     // Update and Privacy states
     var showUpdateModal by remember { mutableStateOf(false) }
     var showAlteredModal by remember { mutableStateOf(false) }
@@ -125,6 +139,59 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var isDownloading by remember { mutableStateOf(false) }
+
+    var cachedApkInfo by remember { mutableStateOf<CachedApkInfo?>(null) }
+    var isUpdateAvailable by remember { mutableStateOf(false) }
+    var isModalDownloadedState by remember { mutableStateOf(false) }
+
+    fun onLogoClick() {
+        scope.launch {
+            val cached = UpdateManager.getCachedApkInfo(context)
+            cachedApkInfo = cached
+            val latestVerStr = UpdateManager.getLatestVersion()
+            val currentVerStr = VersionConfig.VERSION_NAME
+
+            if (latestVerStr != null) {
+                val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
+                val currentVer = currentVerStr.toDoubleOrNull() ?: 0.0
+
+                if (latestVer > currentVer) {
+                    isUpdateAvailable = true
+                    if (cached != null) {
+                        val cachedVer = cached.version.toDoubleOrNull() ?: 0.0
+                        if (latestVer > cachedVer) {
+                            newVersion = latestVerStr
+                            isModalDownloadedState = false
+                            showUpdateModal = true
+                        } else {
+                            newVersion = cached.version
+                            isModalDownloadedState = true
+                            showUpdateModal = true
+                        }
+                    } else {
+                        newVersion = latestVerStr
+                        isModalDownloadedState = false
+                        showUpdateModal = true
+                    }
+                } else {
+                    isUpdateAvailable = false
+                    if (cached != null) {
+                        newVersion = cached.version
+                        isModalDownloadedState = true
+                        showUpdateModal = true
+                    } else {
+                        Toast.makeText(context, "Filenest is up to date (v$currentVerStr)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else if (cached != null) {
+                newVersion = cached.version
+                isModalDownloadedState = true
+                showUpdateModal = true
+            } else {
+                Toast.makeText(context, "Unable to check for updates. Check internet connection.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     var todaySpecialDay by remember { mutableStateOf<SpecialDay?>(null) }
     var showSpecialDayModal by remember { mutableStateOf(false) }
@@ -218,33 +285,52 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
         scope.launch {
             todaySpecialDay = SpecialDayManager.getTodaySpecialDay(context)
         }
-        if (UpdateManager.shouldCheckForUpdate(context)) {
-            scope.launch {
-                val latestVerStr = UpdateManager.getLatestVersion()
-                val currentVerStr = VersionConfig.VERSION_NAME
+        cachedApkInfo = UpdateManager.getCachedApkInfo(context)
+
+        scope.launch {
+            val latestVerStr = UpdateManager.getLatestVersion()
+            val currentVerStr = VersionConfig.VERSION_NAME
+            
+            if (latestVerStr != null) {
+                val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
+                val currentVer = currentVerStr.toDoubleOrNull() ?: 0.0
                 
-                if (latestVerStr != null) {
-                    val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
-                    val currentVer = currentVerStr.toDoubleOrNull() ?: 0.0
-                    
-                    if (latestVer > currentVer) {
-                        newVersion = latestVerStr
+                if (latestVer > currentVer) {
+                    newVersion = latestVerStr
+                    isUpdateAvailable = true
+                    val cached = UpdateManager.getCachedApkInfo(context)
+                    cachedApkInfo = cached
+                    if (cached != null) {
+                        val cachedVer = cached.version.toDoubleOrNull() ?: 0.0
+                        if (latestVer > cachedVer) {
+                            isModalDownloadedState = false
+                            showUpdateModal = true
+                        } else {
+                            newVersion = cached.version
+                            isModalDownloadedState = true
+                            showUpdateModal = true
+                        }
+                    } else {
+                        isModalDownloadedState = false
                         showUpdateModal = true
-                    } else if (latestVer < currentVer) {
-                        showAlteredModal = true
                     }
+                } else if (latestVer < currentVer) {
+                    showAlteredModal = true
                 }
-                
-                val remotePrivacyVer = UpdateManager.getRemotePrivacyVersion()
-                val localPrivacyVer = UpdateManager.getLocalPrivacyVersion(context)
-                if (remotePrivacyVer != null && remotePrivacyVer > localPrivacyVer) {
-                    newPrivacyVersion = remotePrivacyVer
-                    prefs.edit().putBoolean("privacy_policy_accepted", false).apply()
-                    showPrivacyModal = true
-                }
-                
-                UpdateManager.markUpdateChecked(context)
+            } else if (cachedApkInfo != null) {
+                newVersion = cachedApkInfo!!.version
+                isModalDownloadedState = true
             }
+            
+            val remotePrivacyVer = UpdateManager.getRemotePrivacyVersion()
+            val localPrivacyVer = UpdateManager.getLocalPrivacyVersion(context)
+            if (remotePrivacyVer != null && remotePrivacyVer > localPrivacyVer) {
+                newPrivacyVersion = remotePrivacyVer
+                prefs.edit().putBoolean("privacy_policy_accepted", false).apply()
+                showPrivacyModal = true
+            }
+            
+            UpdateManager.markUpdateChecked(context)
         }
     }
     
@@ -282,14 +368,32 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     if (showUpdateModal) {
         UpdateModal(
             version = newVersion,
+            isDownloaded = isModalDownloadedState,
             onDownload = {
                 isDownloading = true
-                UpdateManager.downloadAndInstallApk(
+                downloadProgress = 0f
+                UpdateManager.downloadApk(
                     context,
+                    version = newVersion,
                     onProgress = { downloadProgress = it },
-                    onSuccess = { isDownloading = false; showUpdateModal = false },
-                    onFailure = { isDownloading = false; Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                    onSuccess = { file ->
+                        isDownloading = false
+                        cachedApkInfo = UpdateManager.getCachedApkInfo(context)
+                        isModalDownloadedState = true
+                    },
+                    onFailure = { error ->
+                        isDownloading = false
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
                 )
+            },
+            onInstall = {
+                val cached = cachedApkInfo
+                if (cached != null) {
+                    UpdateManager.installApk(context, cached.file)
+                } else {
+                    UpdateManager.installApk(context)
+                }
             },
             onChangelog = {
                 scope.launch {
@@ -438,11 +542,41 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val logoRes = if (isDarkMode) R.mipmap.logo_monochrome_foreground else R.mipmap.logo_foreground
-                Image(
-                    painter = painterResource(id = logoRes),
-                    contentDescription = "Filenest Logo",
-                    modifier = Modifier.height(48.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onLogoClick() }
+                        .padding(4.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = logoRes),
+                        contentDescription = "Filenest Logo",
+                        modifier = Modifier.height(48.dp)
+                    )
+                    val cachedVerNum = cachedApkInfo?.version?.toDoubleOrNull() ?: 0.0
+                    val newVerNum = newVersion.toDoubleOrNull() ?: 0.0
+                    val hasNewerServerUpdate = isUpdateAvailable && (cachedApkInfo == null || newVerNum > cachedVerNum)
+
+                    if (cachedApkInfo != null && !hasNewerServerUpdate) {
+                        // Blue dot if downloaded but not installed
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .align(Alignment.TopEnd)
+                                .background(Color(0xFF2196F3), CircleShape)
+                                .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        )
+                    } else if (isUpdateAvailable) {
+                        // Red dot if update is available and not downloaded
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .align(Alignment.TopEnd)
+                                .background(Color(0xFFFF5252), CircleShape)
+                                .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        )
+                    }
+                }
 
                 Row {
                     IconButton(onClick = {
@@ -685,22 +819,22 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                         "PDF" -> {
                             val intent = Intent(context, ImageToPdfActivity::class.java).apply {
                                 putParcelableArrayListExtra("INITIAL_URIS", uris)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
+                            FileUtils.attachClipData(intent, uris, "Images")
                             context.startActivity(intent)
                         }
                         "COMPRESS" -> {
                             val intent = Intent(context, ImageCompressActivity::class.java).apply {
                                 putParcelableArrayListExtra("INITIAL_URIS", uris)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
+                            FileUtils.attachClipData(intent, uris, "Images")
                             context.startActivity(intent)
                         }
                         "CONVERT" -> {
                             val intent = Intent(context, ImageConverterActivity::class.java).apply {
                                 putParcelableArrayListExtra("INITIAL_URIS", uris)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
+                            FileUtils.attachClipData(intent, uris, "Images")
                             context.startActivity(intent)
                         }
                     }
@@ -859,14 +993,16 @@ fun AlteredAppModal(
 @Composable
 fun UpdateModal(
     version: String,
+    isDownloaded: Boolean = false,
     onDownload: () -> Unit,
+    onInstall: () -> Unit = {},
     onChangelog: () -> Unit,
     onDismiss: () -> Unit,
     isDownloading: Boolean,
     progress: Float
 ) {
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !isDownloading, dismissOnClickOutside = !isDownloading)
     ) {
         Surface(
@@ -874,59 +1010,90 @@ fun UpdateModal(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(0.9f)
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Image(
-                    painter = painterResource(id = R.mipmap.logo_foreground),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Update Available",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Version $version",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "A new version of Filenest is available. Update now for new features and improvements.",
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "View Changelog",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onChangelog() }
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                if (isDownloading) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth()
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (!isDownloading) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.Gray
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        painter = painterResource(id = R.mipmap.logo_foreground),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = if (isDownloaded) "Update Ready to Install" else "Update Available",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Version $version",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = if (isDownloaded)
+                            "The update is downloaded and ready to install. Install now to get the latest features."
+                        else
+                            "A new version of Filenest is available. Update now for new features and improvements.",
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = "${(progress * 100).toInt()}%", fontSize = 12.sp)
-                } else {
-                    Button(
-                        onClick = onDownload,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Download Update")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(onClick = onDismiss) {
-                        Text("Not Now", color = Color.Gray)
+                    Text(
+                        text = "View Changelog",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onChangelog() }
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    
+                    if (isDownloading) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = "${(progress * 100).toInt()}%", fontSize = 12.sp)
+                    } else if (isDownloaded) {
+                        Button(
+                            onClick = onInstall,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Install")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = onDismiss) {
+                            Text("Later", color = Color.Gray)
+                        }
+                    } else {
+                        Button(
+                            onClick = onDownload,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Download Update")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = onDismiss) {
+                            Text("Later", color = Color.Gray)
+                        }
                     }
                 }
             }
