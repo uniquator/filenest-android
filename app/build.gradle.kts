@@ -19,10 +19,10 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
             ?: providers.gradleProperty("app_version_code").orNull?.toIntOrNull()
-            ?: 1
+            ?: 2
         versionName = providers.gradleProperty("versionName").orNull
             ?: providers.gradleProperty("app_version").orNull
-            ?: "1.1"
+            ?: "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -104,8 +104,8 @@ android {
 
             if (missingParams.isNotEmpty()) {
                 throw GradleException(
-                    "Release build task requested, but release signing configuration is incomplete!\n" +
-                    "Missing or invalid signing parameters:\n - " + missingParams.joinToString("\n - ") + "\n" +
+                    "Release build task requested, but release signing configuration is incomplete!\\n" +
+                    "Missing or invalid signing parameters:\\n - " + missingParams.joinToString("\\n - ") + "\\n" +
                     "Failing release build to prevent generating an unsigned release artifact."
                 )
             }
