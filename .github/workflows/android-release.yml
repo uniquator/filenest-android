@@ -1,0 +1,389 @@
+
+name: Filenest Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Base version (example: 1.0 or 1.1)"
+        required: true
+        type: string
+      channel:
+        description: "Release channel"
+        required: true
+        type: choice
+        options:
+          - stable
+          - beta
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filenest-android-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate and calculate release
+    runs-on: ubuntu-latest
+
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version_name: ${{ steps.resolve.outputs.version_name }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
+      channel: ${{ steps.resolve.outputs.channel }}
+      previous_stable_tag: ${{ steps.previous.outputs.tag }}
+
+    steps:
+      # FIRST STEP: duplicate-tag protection.
+      # Do not move setup, checkout, or secret decoding above this.
+      - name: Calculate tag and reject duplicates
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+
+          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version. Use a format such as 1.0 or 1.1."
+            exit 1
+          fi
+
+          if [[ "$RELEASE_CHANNEL" != "stable" &&
+                "$RELEASE_CHANNEL" != "beta" ]]; then
+            echo "::error::Invalid release channel."
+            exit 1
+          fi
+
+          TAG_LIST="$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/" \
+            --jq '.[].ref | sub("^refs/tags/"; "")')"
+
+          RELEASE_TAG_LIST="$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[].tag_name')"
+
+          ALL_EXISTING="$(printf '%s\n%s\n' \
+            "$TAG_LIST" "$RELEASE_TAG_LIST")"
+
+          if [[ "$RELEASE_CHANNEL" == "stable" ]]; then
+            TAG="$RELEASE_VERSION"
+          else
+            PREFIX="${RELEASE_VERSION}-beta-"
+            LATEST_BETA=0
+
+            while IFS= read -r CANDIDATE; do
+              [[ -n "$CANDIDATE" ]] || continue
+
+              if [[ "$CANDIDATE" == "$PREFIX"* ]]; then
+                SUFFIX="${CANDIDATE#"$PREFIX"}"
+
+                if [[ "$SUFFIX" =~ ^[0-9]+$ ]]; then
+                  NUMBER=$((10#$SUFFIX))
+
+                  if (( NUMBER > LATEST_BETA )); then
+                    LATEST_BETA="$NUMBER"
+                  fi
+                fi
+              fi
+            done <<< "$ALL_EXISTING"
+
+            NEXT_BETA=$((LATEST_BETA + 1))
+            printf -v BETA_SUFFIX '%02d' "$NEXT_BETA"
+            TAG="${RELEASE_VERSION}-beta-${BETA_SUFFIX}"
+          fi
+
+          if grep -Fxq -- "$TAG" <<< "$ALL_EXISTING"; then
+            echo "::error::Tag or release '$TAG' already exists."
+            echo "::error::Existing releases and tags are never overwritten."
+            exit 1
+          fi
+
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+
+          {
+            echo "tag=$TAG"
+            echo "version_name=$TAG"
+            echo "version_code=$VERSION_CODE"
+            echo "channel=$RELEASE_CHANNEL"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release: $TAG"
+          echo "Version code: $VERSION_CODE"
+
+      - name: Find previous published stable release
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          PREVIOUS_TAG="$(
+            gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '.[] |
+                select(.draft == false and .prerelease == false) |
+                [.published_at, .tag_name] | @tsv' |
+              sort -r |
+              head -n 1 |
+              cut -f 2
+          )"
+
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            echo "tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
+            echo "Previous stable release: $PREVIOUS_TAG"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "No previous stable release exists."
+          fi
+
+  build:
+    name: Build and verify signed APK
+    runs-on: ubuntu-latest
+    needs: preflight
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Check Gradle file changes for stable release
+        if: needs.preflight.outputs.channel == 'stable'
+        env:
+          PREVIOUS_STABLE_TAG: ${{ needs.preflight.outputs.previous_stable_tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$PREVIOUS_STABLE_TAG" ]]; then
+            echo "::notice::First stable release. Skipping Gradle change check."
+            exit 0
+          fi
+
+          if ! git rev-parse -q --verify \
+            "refs/tags/${PREVIOUS_STABLE_TAG}" >/dev/null; then
+            echo "::error::Previous stable tag '$PREVIOUS_STABLE_TAG' is unavailable."
+            exit 1
+          fi
+
+          set +e
+          git diff --quiet \
+            "$PREVIOUS_STABLE_TAG" \
+            "$GITHUB_SHA" \
+            -- app/build.gradle.kts
+          DIFF_STATUS=$?
+          set -e
+
+          if [[ "$DIFF_STATUS" -eq 0 ]]; then
+            echo "::warning::app/build.gradle.kts has not changed since the previous stable release."
+            echo "::error::Stable release blocked. Change app/build.gradle.kts first."
+            exit 1
+          elif [[ "$DIFF_STATUS" -ne 1 ]]; then
+            echo "::error::Could not compare Gradle files."
+            exit "$DIFF_STATUS"
+          fi
+
+          echo "Gradle file changes detected."
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # FIXED: v4 does not request the obsolete 'tools' package.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+
+          sdkmanager \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0"
+
+      - name: Restore release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_BASE64" | base64 --decode \
+            > "$RUNNER_TEMP/filenest-release.keystore"
+
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/filenest-release.keystore" \
+            >> "$GITHUB_ENV"
+
+      - name: Restore Google Services configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 secret is missing."
+            exit 1
+          fi
+
+          mkdir -p app/src
+
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode \
+            > app/src/google-services.json
+
+      - name: Build signed release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$RELEASE_STORE_PASSWORD" ||
+                -z "$RELEASE_KEY_ALIAS" ||
+                -z "$RELEASE_KEY_PASSWORD" ]]; then
+            echo "::error::One or more signing secrets are missing."
+            exit 1
+          fi
+
+          chmod +x ./gradlew
+
+          ./gradlew \
+            :app:assembleRelease \
+            -PversionName="$VERSION_NAME" \
+            -PversionCode="$VERSION_CODE" \
+            --no-daemon
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+
+          APK="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+
+          if [[ ! -f "$APK" ]]; then
+            echo "::error::Release APK was not generated."
+            exit 1
+          fi
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Rename APK
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk \
+            "Filenest-${RELEASE_TAG}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: filenest-release-apk
+          path: Filenest-*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs:
+      - preflight
+      - build
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: filenest-release-apk
+          path: release-assets
+
+      - name: Final duplicate-tag protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --tags origin |
+            awk -v ref="refs/tags/${RELEASE_TAG}" \
+              '$2 == ref { found=1 } END { exit !found }'; then
+            echo "::error::Tag '$RELEASE_TAG' already exists. Publishing stopped."
+            exit 1
+          fi
+
+          EXISTING_RELEASE="$(
+            gh api --paginate \
+              "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '.[].tag_name' |
+              grep -Fx -- "$RELEASE_TAG" || true
+          )"
+
+          if [[ -n "$EXISTING_RELEASE" ]]; then
+            echo "::error::A GitHub Release for '$RELEASE_TAG' already exists."
+            exit 1
+          fi
+
+      - name: Create and push annotated Git tag
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git tag -a "$RELEASE_TAG" "$GITHUB_SHA" \
+            -m "Filenest ${RELEASE_TAG}"
+
+          # Never force-push tags.
+          git push origin "refs/tags/${RELEASE_TAG}"
+
+      - name: Publish stable release
+        if: needs.preflight.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          gh release create "$RELEASE_TAG" \
+            release-assets/*.apk \
+            --title "Filenest $RELEASE_TAG" \
+            --generate-notes
+
+      - name: Publish beta release
+        if: needs.preflight.outputs.channel == 'beta'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          gh release create "$RELEASE_TAG" \
+            release-assets/*.apk \
+            --title "Filenest $RELEASE_TAG" \
+            --generate-notes \
+            --prerelease
