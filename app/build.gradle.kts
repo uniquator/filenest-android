@@ -17,8 +17,12 @@ android {
         minSdk = 26
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+            ?: providers.gradleProperty("app_version_code").orNull?.toIntOrNull()
+            ?: 1
+        versionName = providers.gradleProperty("versionName").orNull
+            ?: providers.gradleProperty("app_version").orNull
+            ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -34,6 +38,78 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("release") {
+            val envStoreFile = System.getenv("RELEASE_STORE_FILE")
+            val envStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+            val envKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+            val envKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+
+            val propStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+                ?: providers.gradleProperty("releaseStoreFile").orNull
+            val propStorePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+                ?: providers.gradleProperty("releaseStorePassword").orNull
+            val propKeyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+                ?: providers.gradleProperty("releaseKeyAlias").orNull
+            val propKeyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+                ?: providers.gradleProperty("releaseKeyPassword").orNull
+
+            val targetStorePath = envStoreFile
+                ?: propStoreFile
+                ?: listOf(
+                    "release-key.p12",
+                    "filenest-2026",
+                    "keystore/filenest-2026",
+                    "D:/Uniquator/Android Branch/Filenest-Android/keystore/filenest-2026",
+                    "D:\\Uniquator\\Android Branch\\Filenest-Android\\keystore\\filenest-2026"
+                ).firstOrNull { file(it).exists() }
+
+            val targetStorePassword = envStorePassword ?: propStorePassword
+            val targetKeyAlias = envKeyAlias ?: propKeyAlias ?: "key0"
+            val targetKeyPassword = envKeyPassword ?: propKeyPassword
+
+            if (!targetStorePath.isNullOrEmpty()) {
+                storeFile = file(targetStorePath)
+            }
+            if (!targetStorePassword.isNullOrEmpty()) {
+                storePassword = targetStorePassword
+            }
+            keyAlias = targetKeyAlias
+            if (!targetKeyPassword.isNullOrEmpty()) {
+                keyPassword = targetKeyPassword
+            }
+        }
+    }
+
+    gradle.taskGraph.whenReady {
+        val isReleaseRequested = allTasks.any { task ->
+            val taskName = task.name.lowercase()
+            taskName.contains("release") && (taskName.startsWith("assemble") || taskName.startsWith("bundle") || taskName.startsWith("package"))
+        }
+        if (isReleaseRequested) {
+            val releaseSigning = signingConfigs.getByName("release")
+            val missingParams = mutableListOf<String>()
+
+            if (releaseSigning.storeFile == null || !releaseSigning.storeFile!!.exists()) {
+                missingParams.add("RELEASE_STORE_FILE (keystore file missing or not found: ${releaseSigning.storeFile})")
+            }
+            if (releaseSigning.storePassword.isNullOrEmpty()) {
+                missingParams.add("RELEASE_STORE_PASSWORD")
+            }
+            if (releaseSigning.keyAlias.isNullOrEmpty()) {
+                missingParams.add("RELEASE_KEY_ALIAS")
+            }
+            if (releaseSigning.keyPassword.isNullOrEmpty()) {
+                missingParams.add("RELEASE_KEY_PASSWORD")
+            }
+
+            if (missingParams.isNotEmpty()) {
+                throw GradleException(
+                    "Release build task requested, but release signing configuration is incomplete!\n" +
+                    "Missing or invalid signing parameters:\n - " + missingParams.joinToString("\n - ") + "\n" +
+                    "Failing release build to prevent generating an unsigned release artifact."
+                )
+            }
+        }
     }
 
     buildTypes {
@@ -47,6 +123,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
