@@ -104,8 +104,8 @@ android {
 
             if (missingParams.isNotEmpty()) {
                 throw GradleException(
-                    "Release build task requested, but release signing configuration is incomplete!\\n" +
-                    "Missing or invalid signing parameters:\\n - " + missingParams.joinToString("\\n - ") + "\\n" +
+                    "Release build task requested, but release signing configuration is incomplete!\n" +
+                    "Missing or invalid signing parameters:\n - " + missingParams.joinToString("\n - ") + "\n" +
                     "Failing release build to prevent generating an unsigned release artifact."
                 )
             }
