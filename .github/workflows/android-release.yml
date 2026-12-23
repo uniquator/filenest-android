@@ -19,8 +19,6 @@ on:
 permissions:
   contents: read
 
-# Serialize all release runs. Queued runs resolve their tags
-# only after the previous run has finished.
 concurrency:
   group: filenest-android-release
   queue: max
@@ -39,9 +37,8 @@ jobs:
       previous_stable_tag: ${{ steps.previous.outputs.tag }}
 
     steps:
-      # MUST remain the first step.
-      # No checkout, Java setup, SDK setup, or secret decoding
-      # is allowed before this duplicate-tag check.
+      # FIRST STEP: duplicate-tag protection.
+      # Do not move setup, checkout, or secret decoding above this.
       - name: Calculate tag and reject duplicates
         id: resolve
         env:
@@ -156,10 +153,6 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      # Stable releases require app/build.gradle.kts to have
-      # changed since the previous published stable release.
-      # The first stable release has no baseline, so this check
-      # is intentionally skipped.
       - name: Check Gradle file changes for stable release
         if: needs.preflight.outputs.channel == 'stable'
         env:
@@ -168,7 +161,7 @@ jobs:
           set -euo pipefail
 
           if [[ -z "$PREVIOUS_STABLE_TAG" ]]; then
-            echo "::notice::First stable release. No previous stable baseline exists; skipping Gradle change check."
+            echo "::notice::First stable release. Skipping Gradle change check."
             exit 0
           fi
 
@@ -188,7 +181,7 @@ jobs:
 
           if [[ "$DIFF_STATUS" -eq 0 ]]; then
             echo "::warning::app/build.gradle.kts has not changed since the previous stable release."
-            echo "::error::Stable release blocked. Change app/build.gradle.kts before publishing another stable release."
+            echo "::error::Stable release blocked. Change app/build.gradle.kts first."
             exit 1
           elif [[ "$DIFF_STATUS" -ne 1 ]]; then
             echo "::error::Could not compare Gradle files."
@@ -203,11 +196,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # FIXED: v4 does not request the obsolete 'tools' package.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK packages
         run: |
+          set -euo pipefail
+
           sdkmanager \
             "platforms;android-36.1" \
             "build-tools;36.0.0"
@@ -322,7 +320,6 @@ jobs:
           name: filenest-release-apk
           path: release-assets
 
-      # Final protection before creating a tag or release.
       - name: Final duplicate-tag protection
         env:
           GH_TOKEN: ${{ github.token }}
@@ -330,8 +327,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git ls-remote --exit-code --tags origin \
-            "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+          if git ls-remote --tags origin |
+            awk -v ref="refs/tags/${RELEASE_TAG}" \
+              '$2 == ref { found=1 } END { exit !found }'; then
             echo "::error::Tag '$RELEASE_TAG' already exists. Publishing stopped."
             exit 1
           fi
@@ -351,7 +349,6 @@ jobs:
       - name: Create and push annotated Git tag
         env:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-          RELEASE_VERSION_NAME: ${{ needs.preflight.outputs.version_name }}
         run: |
           set -euo pipefail
 
@@ -359,7 +356,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git tag -a "$RELEASE_TAG" "$GITHUB_SHA" \
-            -m "Filenest ${RELEASE_VERSION_NAME}"
+            -m "Filenest ${RELEASE_TAG}"
 
           # Never force-push tags.
           git push origin "refs/tags/${RELEASE_TAG}"
