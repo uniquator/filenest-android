@@ -141,38 +141,30 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     var isDownloading by remember { mutableStateOf(false) }
 
     var cachedApkInfo by remember { mutableStateOf<CachedApkInfo?>(null) }
+    var latestReleaseInfo by remember { mutableStateOf<GitHubRelease?>(null) }
     var isUpdateAvailable by remember { mutableStateOf(false) }
     var isModalDownloadedState by remember { mutableStateOf(false) }
 
     fun onLogoClick() {
         scope.launch {
-            val cached = UpdateManager.getCachedApkInfo(context)
+            val updateCheckResult = UpdateManager.checkForUpdate(context)
+            val cached = updateCheckResult.cachedApk
             cachedApkInfo = cached
-            val latestVerStr = UpdateManager.getLatestVersion()
-            val currentVerStr = VersionConfig.VERSION_NAME
+            latestReleaseInfo = updateCheckResult.latestRelease
 
-            if (latestVerStr != null) {
-                val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
-                val currentVer = currentVerStr.toDoubleOrNull() ?: 0.0
+            if (updateCheckResult.latestRelease != null) {
+                val releaseTag = updateCheckResult.latestRelease.tagName
+                changelogText = updateCheckResult.latestRelease.body ?: "No release notes provided."
 
-                if (latestVer > currentVer) {
+                if (updateCheckResult.isUpdateAvailable) {
                     isUpdateAvailable = true
-                    if (cached != null) {
-                        val cachedVer = cached.version.toDoubleOrNull() ?: 0.0
-                        if (latestVer > cachedVer) {
-                            newVersion = latestVerStr
-                            isModalDownloadedState = false
-                            showUpdateModal = true
-                        } else {
-                            newVersion = cached.version
-                            isModalDownloadedState = true
-                            showUpdateModal = true
-                        }
+                    newVersion = releaseTag
+                    if (cached != null && cached.version == releaseTag) {
+                        isModalDownloadedState = true
                     } else {
-                        newVersion = latestVerStr
                         isModalDownloadedState = false
-                        showUpdateModal = true
                     }
+                    showUpdateModal = true
                 } else {
                     isUpdateAvailable = false
                     if (cached != null) {
@@ -180,7 +172,7 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                         isModalDownloadedState = true
                         showUpdateModal = true
                     } else {
-                        Toast.makeText(context, "Filenest is up to date (v$currentVerStr)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Filenest is up to date (v${updateCheckResult.currentVersion})", Toast.LENGTH_SHORT).show()
                     }
                 }
             } else if (cached != null) {
@@ -288,35 +280,35 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
         cachedApkInfo = UpdateManager.getCachedApkInfo(context)
 
         scope.launch {
-            val latestVerStr = UpdateManager.getLatestVersion()
-            val currentVerStr = VersionConfig.VERSION_NAME
-            
-            if (latestVerStr != null) {
-                val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
-                val currentVer = currentVerStr.toDoubleOrNull() ?: 0.0
-                
-                if (latestVer > currentVer) {
-                    newVersion = latestVerStr
-                    isUpdateAvailable = true
-                    val cached = UpdateManager.getCachedApkInfo(context)
-                    cachedApkInfo = cached
-                    if (cached != null) {
-                        val cachedVer = cached.version.toDoubleOrNull() ?: 0.0
-                        if (latestVer > cachedVer) {
-                            isModalDownloadedState = false
-                            showUpdateModal = true
-                        } else {
-                            newVersion = cached.version
+            if (UpdateManager.shouldCheckForUpdate(context)) {
+                val updateCheckResult = UpdateManager.checkForUpdate(context)
+                latestReleaseInfo = updateCheckResult.latestRelease
+                val cached = updateCheckResult.cachedApk
+                cachedApkInfo = cached
+
+                if (updateCheckResult.latestRelease != null) {
+                    val releaseTag = updateCheckResult.latestRelease.tagName
+                    changelogText = updateCheckResult.latestRelease.body ?: "No release notes provided."
+
+                    if (updateCheckResult.isUpdateAvailable) {
+                        newVersion = releaseTag
+                        isUpdateAvailable = true
+                        if (cached != null && cached.version == releaseTag) {
                             isModalDownloadedState = true
-                            showUpdateModal = true
+                        } else {
+                            isModalDownloadedState = false
                         }
-                    } else {
-                        isModalDownloadedState = false
                         showUpdateModal = true
+                    } else if (updateCheckResult.isAltered) {
+                        newVersion = releaseTag
+                        showAlteredModal = true
                     }
-                } else if (latestVer < currentVer) {
-                    showAlteredModal = true
+                } else if (cachedApkInfo != null) {
+                    newVersion = cachedApkInfo!!.version
+                    isModalDownloadedState = true
                 }
+
+                UpdateManager.markUpdateChecked(context)
             } else if (cachedApkInfo != null) {
                 newVersion = cachedApkInfo!!.version
                 isModalDownloadedState = true
@@ -329,8 +321,6 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                 prefs.edit().putBoolean("privacy_policy_accepted", false).apply()
                 showPrivacyModal = true
             }
-            
-            UpdateManager.markUpdateChecked(context)
         }
     }
     
@@ -352,13 +342,20 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     if (showAlteredModal) {
         AlteredAppModal(
             onInstallCorrect = {
-                isDownloading = true
-                UpdateManager.downloadAndInstallApk(
-                    context,
-                    onProgress = { downloadProgress = it },
-                    onSuccess = { isDownloading = false; showAlteredModal = false },
-                    onFailure = { isDownloading = false; Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-                )
+                val release = latestReleaseInfo
+                if (release != null) {
+                    isDownloading = true
+                    UpdateManager.downloadAndInstallApk(
+                        context,
+                        downloadUrl = release.apkDownloadUrl,
+                        versionTag = release.tagName,
+                        onProgress = { downloadProgress = it },
+                        onSuccess = { isDownloading = false; showAlteredModal = false },
+                        onFailure = { isDownloading = false; Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                    )
+                } else {
+                    Toast.makeText(context, "Download URL unavailable", Toast.LENGTH_SHORT).show()
+                }
             },
             isDownloading = isDownloading,
             progress = downloadProgress
@@ -370,22 +367,28 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
             version = newVersion,
             isDownloaded = isModalDownloadedState,
             onDownload = {
-                isDownloading = true
-                downloadProgress = 0f
-                UpdateManager.downloadApk(
-                    context,
-                    version = newVersion,
-                    onProgress = { downloadProgress = it },
-                    onSuccess = { file ->
-                        isDownloading = false
-                        cachedApkInfo = UpdateManager.getCachedApkInfo(context)
-                        isModalDownloadedState = true
-                    },
-                    onFailure = { error ->
-                        isDownloading = false
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
+                val release = latestReleaseInfo
+                if (release != null) {
+                    isDownloading = true
+                    downloadProgress = 0f
+                    UpdateManager.downloadApk(
+                        context,
+                        downloadUrl = release.apkDownloadUrl,
+                        versionTag = release.tagName,
+                        onProgress = { downloadProgress = it },
+                        onSuccess = { file ->
+                            isDownloading = false
+                            cachedApkInfo = UpdateManager.getCachedApkInfo(context)
+                            isModalDownloadedState = true
+                        },
+                        onFailure = { error ->
+                            isDownloading = false
+                            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                } else {
+                    Toast.makeText(context, "Download URL unavailable", Toast.LENGTH_SHORT).show()
+                }
             },
             onInstall = {
                 val cached = cachedApkInfo
@@ -396,13 +399,13 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                 }
             },
             onChangelog = {
-                scope.launch {
-                    val log = UpdateManager.getChangelog()
-                    if (log != null) {
-                        changelogText = log
+                if (changelogText.isNotBlank()) {
+                    showChangelogModal = true
+                } else {
+                    scope.launch {
+                        val log = UpdateManager.getChangelog(context)
+                        changelogText = log ?: "No release notes provided."
                         showChangelogModal = true
-                    } else {
-                        Toast.makeText(context, "Failed to load changelog", Toast.LENGTH_SHORT).show()
                     }
                 }
             },

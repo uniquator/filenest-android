@@ -22,7 +22,7 @@ android {
             ?: 1
         versionName = providers.gradleProperty("versionName").orNull
             ?: providers.gradleProperty("app_version").orNull
-            ?: "1.0"
+            ?: "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true

@@ -71,6 +71,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var isBetaTester by remember { mutableStateOf(BetaManager.isBetaTester(context)) }
     var betaStatus by remember { mutableStateOf(BetaManager.getBetaStatus(context) ?: "") }
     var betaEmail by remember { mutableStateOf(BetaManager.getBetaEmail(context) ?: "") }
+    var selectedChannel by remember { mutableStateOf(UpdateManager.getEffectiveChannel(context)) }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -79,6 +80,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 isBetaTester = BetaManager.isBetaTester(context)
                 betaStatus = BetaManager.getBetaStatus(context) ?: ""
                 betaEmail = BetaManager.getBetaEmail(context) ?: ""
+                selectedChannel = UpdateManager.getEffectiveChannel(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -92,6 +94,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var showQuickShareSettingsModal by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showFolderInstructionDialog by remember { mutableStateOf(false) }
+    var showChannelDialog by remember { mutableStateOf(false) }
     var showOverrideWarning by remember { mutableStateOf<Uri?>(null) }
 
     var isMigrating by remember { mutableStateOf(false) }
@@ -198,6 +201,19 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             SettingsItem(
                 icon = Icons.Default.Info,
+                title = "Update Channel",
+                subtitle = if (selectedChannel == UpdateChannel.BETA) "Beta Channel" else "Stable Channel",
+                onClick = {
+                    if (isBetaTester) {
+                        showChannelDialog = true
+                    } else {
+                        Toast.makeText(context, "Only verified Beta testers can select the Beta channel.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            )
+
+            SettingsItem(
+                icon = Icons.Default.Info,
                 title = "About",
                 subtitle = "App Info & Updates",
                 onClick = { showAboutDialog = true }
@@ -210,7 +226,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onClick = {
                     scope.launch {
                         isCheckingUpdateForBug = true
-                        val updateResult = checkForUpdateResult()
+                        val updateResult = checkForUpdateResult(context)
                         isCheckingUpdateForBug = false
                         
                         when (updateResult) {
@@ -264,9 +280,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                         OutlinedButton(
                             onClick = {
                                 BetaManager.clearBetaInfo(context)
+                                UpdateManager.setSelectedChannel(context, UpdateChannel.STABLE)
                                 isBetaTester = false
                                 betaStatus = ""
                                 betaEmail = ""
+                                selectedChannel = UpdateChannel.STABLE
                                 Toast.makeText(context, "Signed out from Beta Program", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.height(36.dp),
@@ -437,6 +455,56 @@ fun SettingsScreen(onBack: () -> Unit) {
         )
     }
 
+    if (showChannelDialog) {
+        AlertDialog(
+            onDismissRequest = { showChannelDialog = false },
+            title = { Text("Select Update Channel") },
+            text = {
+                Column {
+                    listOf(UpdateChannel.STABLE, UpdateChannel.BETA).forEach { channel ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (channel == UpdateChannel.BETA && !isBetaTester) {
+                                        Toast.makeText(context, "Only verified Beta testers can switch to Beta.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        UpdateManager.setSelectedChannel(context, channel)
+                                        selectedChannel = UpdateManager.getEffectiveChannel(context)
+                                        showChannelDialog = false
+                                    }
+                                }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedChannel == channel,
+                                onClick = null
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = if (channel == UpdateChannel.STABLE) "Stable Channel" else "Beta Channel",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (channel == UpdateChannel.STABLE) "Official stable releases (default)" else "Early access preview builds",
+                                    fontSize = 12.sp,
+                                    color = Color.Gray
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChannelDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
     showOverrideWarning?.let { uri ->
         AlertDialog(
             onDismissRequest = { showOverrideWarning = null },
@@ -466,17 +534,15 @@ enum class UpdateResult {
     LATEST, UPDATE_AVAILABLE, ALTERED
 }
 
-suspend fun checkForUpdateResult(): UpdateResult {
-    val currentVersionStr = VersionConfig.VERSION_NAME
+suspend fun checkForUpdateResult(context: Context): UpdateResult {
     return withContext(Dispatchers.IO) {
         try {
-            val latestVerStr = UpdateManager.getLatestVersion() ?: return@withContext UpdateResult.LATEST
-            val latestVer = latestVerStr.toDoubleOrNull() ?: 0.0
-            val currentVer = currentVersionStr.toDoubleOrNull() ?: 0.0
-            
-            return@withContext if (latestVer > currentVer) {
+            val result = UpdateManager.checkForUpdate(context)
+            if (result.latestRelease == null) {
+                UpdateResult.LATEST
+            } else if (result.isUpdateAvailable) {
                 UpdateResult.UPDATE_AVAILABLE
-            } else if (latestVer < currentVer) {
+            } else if (result.isAltered) {
                 UpdateResult.ALTERED
             } else {
                 UpdateResult.LATEST
@@ -513,34 +579,32 @@ fun SettingsItem(icon: androidx.compose.ui.graphics.vector.ImageVector, title: S
 fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var updateStatus by remember { mutableStateOf("Checking for updates...") }
-    var updateUrl by remember { mutableStateOf<String?>(null) }
+    var latestRelease by remember { mutableStateOf<GitHubRelease?>(null) }
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var isAltered by remember { mutableStateOf(false) }
     var showCreditsModal by remember { mutableStateOf(false) }
     val currentVersion = VersionConfig.VERSION_NAME
 
+    val channel = UpdateManager.getEffectiveChannel(context)
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try {
-                val latestVersionStr = UpdateManager.getLatestVersion()
-                if (latestVersionStr == null) {
+                val result = UpdateManager.checkForUpdate(context)
+                latestRelease = result.latestRelease
+                if (result.latestRelease == null) {
                     updateStatus = "Failed to fetch updates"
                     return@withContext
                 }
-                
-                val latestVer = latestVersionStr.toDoubleOrNull() ?: 0.0
-                val currentVer = currentVersion.toDoubleOrNull() ?: 0.0
-                
-                if (latestVer > currentVer) {
-                    updateStatus = "New version available: $latestVersionStr"
-                    updateUrl = "https://uniquator.github.io/filenest/android/latest-filenest.apk"
-                } else if (latestVer < currentVer) {
+
+                if (result.isUpdateAvailable) {
+                    updateStatus = "New version available: ${result.latestRelease.tagName} (${channel.name} channel)"
+                } else if (result.isAltered) {
                     updateStatus = "This App is Altered and Not Official"
                     isAltered = true
-                    updateUrl = "https://uniquator.github.io/filenest/android/latest-filenest.apk"
                 } else {
-                    updateStatus = "App is up to date"
+                    updateStatus = "App is up to date (${channel.name} channel)"
                 }
             } catch (e: Exception) {
                 updateStatus = "Failed to fetch updates"
@@ -573,7 +637,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 Text(text = "Filenest", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text(text = "Version $currentVersion", fontSize = 14.sp, color = Color.Gray)
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 Text(text = "Made with ❤️ in India", fontSize = 14.sp)
                 Text(
                     text = "by Bhavesh Rohilla",
@@ -604,7 +668,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     color = if (isAltered) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (isAltered) FontWeight.Bold else FontWeight.Normal
                 )
-                
+
                 if (isDownloading) {
                     Spacer(modifier = Modifier.height(16.dp))
                     LinearProgressIndicator(
@@ -613,25 +677,30 @@ fun AboutDialog(onDismiss: () -> Unit) {
                     )
                     Text(text = "${(downloadProgress * 100).toInt()}%", fontSize = 12.sp)
                 } else {
-                    updateUrl?.let {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                isDownloading = true
-                                downloadProgress = 0f
-                                UpdateManager.downloadAndInstallApk(
-                                    context,
-                                    onProgress = { progress -> downloadProgress = progress },
-                                    onSuccess = { isDownloading = false },
-                                    onFailure = { error ->
-                                        isDownloading = false
-                                        updateStatus = "Failed: $error"
-                                    }
-                                )
-                            },
-                            colors = if (isAltered) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
-                        ) {
-                            Text(if (isAltered) "Install Official App" else "Download Latest")
+                    latestRelease?.let { release ->
+                        val currentAppVer = AppVersion.parse(currentVersion) ?: AppVersion(0, 0, 0, false, 0, "")
+                        if (isAltered || release.version > currentAppVer) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    isDownloading = true
+                                    downloadProgress = 0f
+                                    UpdateManager.downloadAndInstallApk(
+                                        context,
+                                        downloadUrl = release.apkDownloadUrl,
+                                        versionTag = release.tagName,
+                                        onProgress = { progress -> downloadProgress = progress },
+                                        onSuccess = { isDownloading = false },
+                                        onFailure = { error ->
+                                            isDownloading = false
+                                            updateStatus = "Failed: $error"
+                                        }
+                                    )
+                                },
+                                colors = if (isAltered) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
+                            ) {
+                                Text(if (isAltered) "Install Official App" else "Download Latest (${release.tagName})")
+                            }
                         }
                     }
                 }

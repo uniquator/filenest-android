@@ -7,15 +7,82 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 
+enum class UpdateChannel {
+    STABLE,
+    BETA
+}
+
+data class AppVersion(
+    val major: Int,
+    val minor: Int,
+    val patch: Int = 0,
+    val isBeta: Boolean = false,
+    val betaSequence: Int = 0,
+    val rawTag: String
+) : Comparable<AppVersion> {
+
+    override fun compareTo(other: AppVersion): Int {
+        if (this.major != other.major) return this.major.compareTo(other.major)
+        if (this.minor != other.minor) return this.minor.compareTo(other.minor)
+        if (this.patch != other.patch) return this.patch.compareTo(other.patch)
+
+        if (this.isBeta != other.isBeta) {
+            return if (this.isBeta) -1 else 1
+        }
+        if (this.isBeta) {
+            return this.betaSequence.compareTo(other.betaSequence)
+        }
+        return 0
+    }
+
+    companion object {
+        // Matches tag patterns like "1.0", "1.0-beta-01", "1.1-beta-02", "v1.0"
+        private val VERSION_REGEX = """^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-beta-(\d+))?$""".toRegex(RegexOption.IGNORE_CASE)
+
+        fun parse(tag: String?): AppVersion? {
+            if (tag.isNullOrBlank()) return null
+            val match = VERSION_REGEX.matchEntire(tag.trim()) ?: return null
+            val major = match.groupValues[1].toIntOrNull() ?: return null
+            val minor = match.groupValues[2].toIntOrNull() ?: return null
+            val patchStr = match.groupValues[3]
+            val patch = if (patchStr.isNotEmpty()) (patchStr.toIntOrNull() ?: 0) else 0
+            val betaSeqStr = match.groupValues[4]
+            val isBeta = betaSeqStr.isNotEmpty()
+            val betaSeq = if (isBeta) (betaSeqStr.toIntOrNull() ?: 0) else 0
+            return AppVersion(major, minor, patch, isBeta, betaSeq, tag.trim())
+        }
+    }
+}
+
+data class GitHubRelease(
+    val tagName: String,
+    val name: String,
+    val isDraft: Boolean,
+    val isPrerelease: Boolean,
+    val body: String?,
+    val apkDownloadUrl: String,
+    val apkFileName: String,
+    val version: AppVersion
+)
+
 data class CachedApkInfo(
     val version: String,
     val timestamp: Long,
     val file: File
+)
+
+data class AppUpdateCheckResult(
+    val isUpdateAvailable: Boolean,
+    val isAltered: Boolean,
+    val currentVersion: String,
+    val latestRelease: GitHubRelease?,
+    val cachedApk: CachedApkInfo?
 )
 
 object UpdateManager {
@@ -24,58 +91,235 @@ object UpdateManager {
     private const val KEY_PRIVACY_VERSION = "privacy_policy_version"
     private const val KEY_CACHED_APK_VERSION = "cached_apk_version"
     private const val KEY_CACHED_APK_TIMESTAMP = "cached_apk_timestamp"
-    
-    private const val UPDATE_URL = "https://uniquator.github.io/filenest/android/lver.txt"
-    private const val CHANGELOG_URL = "https://uniquator.github.io/filenest/android/changelog.txt"
+    private const val KEY_UPDATE_CHANNEL = "update_channel"
+
+    private const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/uniquator/filenest-android/releases?per_page=100"
     private const val PRIVACY_VERSION_URL = "https://uniquator.github.io/filenest/android/privacypolicyversion.txt"
-    private const val APK_URL = "https://uniquator.github.io/filenest/android/latest-filenest.apk"
     private const val CREDITS_URL = "https://uniquator.github.io/filenest/android/credits.txt"
 
-    fun getApkFile(context: Context): File {
-        return File(context.cacheDir, "latest-filenest.apk")
+    fun getSelectedChannel(context: Context): UpdateChannel {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val channelStr = prefs.getString(KEY_UPDATE_CHANNEL, UpdateChannel.STABLE.name)
+        return try {
+            UpdateChannel.valueOf(channelStr ?: UpdateChannel.STABLE.name)
+        } catch (e: Exception) {
+            UpdateChannel.STABLE
+        }
+    }
+
+    fun setSelectedChannel(context: Context, channel: UpdateChannel) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.name).apply()
+    }
+
+    fun getEffectiveChannel(context: Context): UpdateChannel {
+        val selected = getSelectedChannel(context)
+        if (selected == UpdateChannel.BETA) {
+            if (BetaManager.isBetaTester(context)) {
+                return UpdateChannel.BETA
+            } else {
+                // Return to STABLE if beta verification is revoked or user signed out
+                setSelectedChannel(context, UpdateChannel.STABLE)
+                return UpdateChannel.STABLE
+            }
+        }
+        return UpdateChannel.STABLE
+    }
+
+    fun parseReleasesJson(jsonString: String): List<GitHubRelease> {
+        val list = mutableListOf<GitHubRelease>()
+        try {
+            val jsonArray = JSONArray(jsonString)
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val isDraft = obj.optBoolean("draft", false)
+                if (isDraft) continue
+
+                val tagName = obj.optString("tag_name", "")
+                val version = AppVersion.parse(tagName) ?: continue
+                val name = obj.optString("name", tagName)
+                val isPrerelease = obj.optBoolean("prerelease", false)
+                val body = if (obj.has("body") && !obj.isNull("body")) obj.optString("body") else null
+
+                val assetsArray = obj.optJSONArray("assets") ?: continue
+                var selectedApkUrl: String? = null
+                var selectedApkName: String? = null
+
+                val expectedAssetPattern = "filenest-${tagName.lowercase()}.apk"
+
+                for (j in 0 until assetsArray.length()) {
+                    val assetObj = assetsArray.getJSONObject(j)
+                    val assetName = assetObj.optString("name", "")
+                    val downloadUrl = assetObj.optString("browser_download_url", "")
+                    if (assetName.isEmpty() || downloadUrl.isEmpty()) continue
+
+                    if (assetName.lowercase() == expectedAssetPattern) {
+                        selectedApkUrl = downloadUrl
+                        selectedApkName = assetName
+                        break
+                    } else if (selectedApkUrl == null && assetName.lowercase().endsWith(".apk") && assetName.lowercase().startsWith("filenest-")) {
+                        selectedApkUrl = downloadUrl
+                        selectedApkName = assetName
+                    } else if (selectedApkUrl == null && assetName.lowercase().endsWith(".apk")) {
+                        selectedApkUrl = downloadUrl
+                        selectedApkName = assetName
+                    }
+                }
+
+                if (selectedApkUrl != null && selectedApkName != null) {
+                    list.add(
+                        GitHubRelease(
+                            tagName = tagName,
+                            name = name,
+                            isDraft = isDraft,
+                            isPrerelease = isPrerelease,
+                            body = body,
+                            apkDownloadUrl = selectedApkUrl,
+                            apkFileName = selectedApkName,
+                            version = version
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return list
+    }
+
+    fun filterReleasesByChannel(releases: List<GitHubRelease>, channel: UpdateChannel): List<GitHubRelease> {
+        return when (channel) {
+            UpdateChannel.STABLE -> releases.filter { !it.isPrerelease }
+            UpdateChannel.BETA -> releases.filter { it.isPrerelease }
+        }
+    }
+
+    fun selectLatestRelease(releases: List<GitHubRelease>, channel: UpdateChannel): GitHubRelease? {
+        val filtered = filterReleasesByChannel(releases, channel)
+        return filtered.maxByOrNull { it.version }
+    }
+
+    suspend fun fetchGitHubReleases(): List<GitHubRelease> = withContext(Dispatchers.IO) {
+        try {
+            val client = OkHttpClient()
+            val request = Request.Builder()
+                .url(GITHUB_RELEASES_API_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Filenest-Android")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val jsonText = response.body?.string() ?: return@withContext emptyList()
+                    parseReleasesJson(jsonText)
+                } else {
+                    emptyList()
+                }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun getLatestRelease(context: Context, channel: UpdateChannel = getEffectiveChannel(context)): GitHubRelease? {
+        val releases = fetchGitHubReleases()
+        return selectLatestRelease(releases, channel)
+    }
+
+    suspend fun checkForUpdate(context: Context, channel: UpdateChannel = getEffectiveChannel(context)): AppUpdateCheckResult = withContext(Dispatchers.IO) {
+        val currentVerStr = VersionConfig.VERSION_NAME
+        val currentVer = AppVersion.parse(currentVerStr) ?: AppVersion(0, 0, 0, false, 0, currentVerStr)
+        val cached = getCachedApkInfo(context)
+
+        val latestRelease = getLatestRelease(context, channel)
+        if (latestRelease == null) {
+            return@withContext AppUpdateCheckResult(
+                isUpdateAvailable = false,
+                isAltered = false,
+                currentVersion = currentVerStr,
+                latestRelease = null,
+                cachedApk = cached
+            )
+        }
+
+        val latestVer = latestRelease.version
+        val cmp = latestVer.compareTo(currentVer)
+
+        val isUpdateAvailable = cmp > 0
+        val isAltered = cmp < 0
+
+        AppUpdateCheckResult(
+            isUpdateAvailable = isUpdateAvailable,
+            isAltered = isAltered,
+            currentVersion = currentVerStr,
+            latestRelease = latestRelease,
+            cachedApk = cached
+        )
+    }
+
+    fun getApkFile(context: Context, tag: String = "latest"): File {
+        val safeTag = tag.replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+        return File(context.cacheDir, "filenest-update-$safeTag.apk")
+    }
+
+    fun isValidApk(context: Context, file: File): Boolean {
+        if (!file.exists() || file.length() <= 0L) return false
+        return try {
+            val pm = context.packageManager
+            val info = pm.getPackageArchiveInfo(file.absolutePath, 0)
+            info != null && !info.packageName.isNullOrEmpty()
+        } catch (e: Exception) {
+            false
+        }
     }
 
     fun getCachedApkInfo(context: Context): CachedApkInfo? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val version = prefs.getString(KEY_CACHED_APK_VERSION, null) ?: return null
+        val versionTag = prefs.getString(KEY_CACHED_APK_VERSION, null) ?: return null
         val timestamp = prefs.getLong(KEY_CACHED_APK_TIMESTAMP, 0L)
         val currentTime = System.currentTimeMillis()
-        val apkFile = getApkFile(context)
+        val apkFile = getApkFile(context, versionTag)
 
-        // Expire after 24 hours or if file missing
-        if (!apkFile.exists() || (currentTime - timestamp) > 24 * 60 * 60 * 1000L) {
+        if (!apkFile.exists() || !isValidApk(context, apkFile) || (currentTime - timestamp) > 24 * 60 * 60 * 1000L) {
             clearCachedApk(context)
             return null
         }
 
-        // If installed app version is already >= cached version, clear cache
-        val currentVer = VersionConfig.VERSION_NAME.toDoubleOrNull() ?: 0.0
-        val cachedVer = version.toDoubleOrNull() ?: 0.0
+        val currentVer = AppVersion.parse(VersionConfig.VERSION_NAME) ?: AppVersion(0, 0, 0, false, 0, VersionConfig.VERSION_NAME)
+        val cachedVer = AppVersion.parse(versionTag) ?: AppVersion(0, 0, 0, false, 0, versionTag)
+
         if (cachedVer <= currentVer) {
             clearCachedApk(context)
             return null
         }
 
-        return CachedApkInfo(version, timestamp, apkFile)
+        return CachedApkInfo(versionTag, timestamp, apkFile)
     }
 
-    fun saveCachedApkInfo(context: Context, version: String) {
+    fun saveCachedApkInfo(context: Context, versionTag: String) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
-            .putString(KEY_CACHED_APK_VERSION, version)
+            .putString(KEY_CACHED_APK_VERSION, versionTag)
             .putLong(KEY_CACHED_APK_TIMESTAMP, System.currentTimeMillis())
             .apply()
     }
 
     fun clearCachedApk(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val versionTag = prefs.getString(KEY_CACHED_APK_VERSION, null)
         prefs.edit()
             .remove(KEY_CACHED_APK_VERSION)
             .remove(KEY_CACHED_APK_TIMESTAMP)
             .apply()
-        val apkFile = getApkFile(context)
-        if (apkFile.exists()) {
-            try { apkFile.delete() } catch (_: Exception) {}
+
+        if (versionTag != null) {
+            val apkFile = getApkFile(context, versionTag)
+            if (apkFile.exists()) {
+                try { apkFile.delete() } catch (_: Exception) {}
+            }
+        }
+        val legacyFile = File(context.cacheDir, "latest-filenest.apk")
+        if (legacyFile.exists()) {
+            try { legacyFile.delete() } catch (_: Exception) {}
         }
     }
 
@@ -91,16 +335,10 @@ object UpdateManager {
         prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, System.currentTimeMillis()).apply()
     }
 
-    suspend fun getLatestVersion(): String? = withContext(Dispatchers.IO) {
-        try {
-            val client = OkHttpClient()
-            val request = Request.Builder().url(UPDATE_URL).build()
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) response.body?.string()?.trim() else null
-            }
-        } catch (e: Exception) {
-            null
-        }
+    suspend fun getLatestVersion(context: Context? = null): String? {
+        val channel = if (context != null) getEffectiveChannel(context) else UpdateChannel.STABLE
+        val release = fetchGitHubReleases().let { selectLatestRelease(it, channel) }
+        return release?.tagName
     }
 
     suspend fun getCredits(): String? = withContext(Dispatchers.IO) {
@@ -115,16 +353,10 @@ object UpdateManager {
         }
     }
 
-    suspend fun getChangelog(): String? = withContext(Dispatchers.IO) {
-        try {
-            val client = OkHttpClient()
-            val request = Request.Builder().url(CHANGELOG_URL).build()
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) response.body?.string()?.trim() else null
-            }
-        } catch (e: Exception) {
-            null
-        }
+    suspend fun getChangelog(context: Context? = null): String? {
+        val channel = if (context != null) getEffectiveChannel(context) else UpdateChannel.STABLE
+        val release = fetchGitHubReleases().let { selectLatestRelease(it, channel) }
+        return release?.body
     }
 
     suspend fun getRemotePrivacyVersion(): Int? = withContext(Dispatchers.IO) {
@@ -151,22 +383,26 @@ object UpdateManager {
 
     fun downloadApk(
         context: Context,
-        version: String,
+        downloadUrl: String,
+        versionTag: String,
         onProgress: (Float) -> Unit,
         onSuccess: (File) -> Unit,
         onFailure: (String) -> Unit
     ) {
         val client = OkHttpClient()
-        val request = Request.Builder().url(APK_URL).build()
+        val request = Request.Builder()
+            .url(downloadUrl)
+            .header("User-Agent", "Filenest-Android")
+            .build()
 
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                (context as? ComponentActivity)?.runOnUiThread { onFailure("Download failed") }
+                (context as? ComponentActivity)?.runOnUiThread { onFailure("Download failed: ${e.localizedMessage ?: "Network error"}") }
             }
 
             override fun onResponse(call: Call, response: Response) {
                 if (!response.isSuccessful) {
-                    (context as? ComponentActivity)?.runOnUiThread { onFailure("Server error") }
+                    (context as? ComponentActivity)?.runOnUiThread { onFailure("Server error: ${response.code}") }
                     return
                 }
 
@@ -175,7 +411,7 @@ object UpdateManager {
                     return
                 }
 
-                val apkFile = getApkFile(context)
+                val apkFile = getApkFile(context, versionTag)
                 try {
                     val inputStream: InputStream = body.byteStream()
                     val outputStream = FileOutputStream(apkFile)
@@ -197,13 +433,22 @@ object UpdateManager {
                     outputStream.close()
                     inputStream.close()
 
-                    saveCachedApkInfo(context, version)
+                    if (!isValidApk(context, apkFile)) {
+                        try { apkFile.delete() } catch (_: Exception) {}
+                        (context as? ComponentActivity)?.runOnUiThread {
+                            onFailure("Downloaded file is not a valid APK")
+                        }
+                        return
+                    }
+
+                    saveCachedApkInfo(context, versionTag)
 
                     (context as? ComponentActivity)?.runOnUiThread {
                         onSuccess(apkFile)
                     }
                 } catch (e: Exception) {
-                    (context as? ComponentActivity)?.runOnUiThread { onFailure("Write error") }
+                    try { apkFile.delete() } catch (_: Exception) {}
+                    (context as? ComponentActivity)?.runOnUiThread { onFailure("Write error: ${e.localizedMessage}") }
                 }
             }
         })
@@ -211,14 +456,16 @@ object UpdateManager {
 
     fun downloadAndInstallApk(
         context: Context,
+        downloadUrl: String,
+        versionTag: String,
         onProgress: (Float) -> Unit,
         onSuccess: () -> Unit,
-        onFailure: (String) -> Unit,
-        version: String = "1.0"
+        onFailure: (String) -> Unit
     ) {
         downloadApk(
             context = context,
-            version = version,
+            downloadUrl = downloadUrl,
+            versionTag = versionTag,
             onProgress = onProgress,
             onSuccess = { file ->
                 onSuccess()

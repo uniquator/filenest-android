@@ -148,12 +148,14 @@ fun BetaRegisterScreen(
                     when (val verificationResult = BetaManager.verifyBetaUser(email)) {
                         is BetaVerificationResult.Success -> {
                             BetaManager.saveBetaInfo(context, verificationResult.email, verificationResult.status)
+                            UpdateManager.setSelectedChannel(context, UpdateChannel.BETA)
                             uiState = BetaUiState.Verified(verificationResult.email, verificationResult.status)
                             delay(1800)
                             onNavigateSuccess()
                         }
                         is BetaVerificationResult.NotABetaUser -> {
                             BetaManager.clearBetaInfo(context)
+                            UpdateManager.setSelectedChannel(context, UpdateChannel.STABLE)
                             uiState = BetaUiState.Denied(email)
                         }
                         is BetaVerificationResult.Error -> {
