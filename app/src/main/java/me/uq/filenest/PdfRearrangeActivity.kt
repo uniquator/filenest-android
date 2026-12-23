@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -205,6 +206,10 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
     var showLowStorageAlert by remember { mutableStateOf(false) }
     var showLimitWarning by remember { mutableStateOf(false) }
 
+    var customOutputName by remember { mutableStateOf<String?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var isRenamingBefore by remember { mutableStateOf(true) }
+
     val isOrderChanged = remember(pages, lastProcessedItems) {
         lastProcessedItems != null && pages != lastProcessedItems
     }
@@ -264,6 +269,16 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        isRenamingBefore = rearrangedFileUri == null || isOrderChanged
+                        showRenameDialog = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                     if (selectedPdf != null) {
                         IconButton(onClick = {
                             pages = emptyList()
@@ -537,18 +552,38 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
             Spacer(modifier = Modifier.height(16.dp))
 
             if (rearrangedFileUri == null || isOrderChanged) {
-                Button(
-                    onClick = { nativeSelectorLauncher.launch(arrayOf("application/pdf")) },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (selectedPdf == null) "Select PDF" else "Change PDF")
+                    Button(
+                        onClick = { nativeSelectorLauncher.launch(arrayOf("application/pdf")) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (!customOutputName.isNullOrEmpty()) "Select PDF ($customOutputName.pdf)" else if (selectedPdf == null) "Select PDF" else "Change PDF")
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            isRenamingBefore = true
+                            showRenameDialog = true
+                        },
+                        modifier = Modifier.size(56.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename Output File"
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -570,7 +605,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uri = rearrangePdf(context, pdf, pages)
+                                    val uri = rearrangePdf(context, pdf, pages, customOutputName)
                                     withContext(Dispatchers.Main) {
                                         isProcessing = false
                                         showLongOperationModal = false
@@ -670,6 +705,20 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         mimeType = "application/pdf",
                         toolKey = "PDF_REARRANGE"
                     )
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            isRenamingBefore = false
+                            showRenameDialog = true
+                        },
+                        modifier = Modifier.size(56.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename File"
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -719,7 +768,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uri = rearrangePdf(context, pdf, pages)
+                                    val uri = rearrangePdf(context, pdf, pages, customOutputName)
                                     withContext(Dispatchers.Main) {
                                         isProcessing = false
                                         showLongOperationModal = false
@@ -743,6 +792,48 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 dismissButton = {
                     TextButton(onClick = { showLimitWarning = false }) {
                         Text("OK")
+                    }
+                }
+            )
+        }
+
+        if (showRenameDialog) {
+            val initial = if (isRenamingBefore) (customOutputName ?: "") else (customOutputName ?: selectedPdf?.name?.substringBeforeLast(".") ?: "RearrangedPDF")
+            RenameDialog(
+                initialName = initial,
+                title = if (isRenamingBefore) "Set Output File Name" else "Rename Output PDF",
+                onDismiss = { showRenameDialog = false },
+                onConfirm = { requestedName, setError ->
+                    val sampleName = "$requestedName.pdf"
+                    val exists = FileUtils.checkFileExists(context, sampleName, "PDF")
+                    if (isRenamingBefore) {
+                        if (exists) {
+                            setError("A file with this name already exists. Please choose a different name.")
+                        } else {
+                            customOutputName = requestedName
+                            Toast.makeText(context, "Output name set to $requestedName.pdf", Toast.LENGTH_SHORT).show()
+                            showRenameDialog = false
+                        }
+                    } else {
+                        if (exists) {
+                            setError("A file with this name already exists. Please choose a different name.")
+                        } else {
+                            val fileUri = rearrangedFileUri
+                            if (fileUri != null) {
+                                val renamedUri = FileUtils.renameFile(context, fileUri, "$requestedName.pdf")
+                                if (renamedUri != null) {
+                                    rearrangedFileUri = renamedUri
+                                    selectedPdf = selectedPdf?.copy(name = "$requestedName.pdf")
+                                    customOutputName = requestedName
+                                    Toast.makeText(context, "Renamed to $requestedName.pdf", Toast.LENGTH_SHORT).show()
+                                    showRenameDialog = false
+                                } else {
+                                    setError("Failed to rename file.")
+                                }
+                            } else {
+                                setError("No output file available to rename.")
+                            }
+                        }
                     }
                 }
             )
@@ -963,14 +1054,23 @@ private suspend fun getPageThumbnail(context: Context, uri: Uri, pageIndex: Int)
     }
 }
 
-private suspend fun rearrangePdf(context: android.content.Context, pdf: PdfInfo, items: List<PdfPageItem>): Uri? {
+private suspend fun rearrangePdf(context: android.content.Context, pdf: PdfInfo, items: List<PdfPageItem>, customBaseName: String? = null): Uri? {
     return withContext(Dispatchers.IO) {
         var reader: PdfReader? = null
         try {
             val now = Date()
             val timeStamp = SimpleDateFormat("ddMMyyyyHHmmss", Locale.getDefault()).format(now)
             val randomSuffix = (10..99).random()
-            val fileName = "Rearranged_${pdf.name.substringBeforeLast(".")}_${timeStamp}_$randomSuffix.pdf"
+
+            val resolvedBaseName = customBaseName?.let { base ->
+                FileUtils.resolveOutputFileName(context, base, "pdf", "PDF")
+            }
+
+            val fileName = if (resolvedBaseName != null) {
+                "$resolvedBaseName.pdf"
+            } else {
+                "Rearranged_${pdf.name.substringBeforeLast(".")}_${timeStamp}_$randomSuffix.pdf"
+            }
 
             val uri = FileUtils.getTargetUri(context, fileName, "application/pdf", "PDF")
             if (uri != null) {
@@ -1009,5 +1109,65 @@ private suspend fun rearrangePdf(context: android.content.Context, pdf: PdfInfo,
             try { reader?.close() } catch (e: Exception) {}
         }
     }
+}
+
+@Composable
+fun RenameDialog(
+    initialName: String,
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, (String) -> Unit) -> Unit
+) {
+    var nameInput by remember { mutableStateOf(initialName) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = {
+                        nameInput = it
+                        errorMessage = null
+                    },
+                    label = { Text("File Name") },
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = nameInput.trim()
+                    if (trimmed.isEmpty()) {
+                        errorMessage = "File name cannot be empty"
+                    } else {
+                        onConfirm(trimmed) { err ->
+                            errorMessage = err
+                        }
+                    }
+                }
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 

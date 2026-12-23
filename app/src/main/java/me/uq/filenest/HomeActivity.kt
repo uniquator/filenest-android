@@ -144,6 +144,8 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     var latestReleaseInfo by remember { mutableStateOf<GitHubRelease?>(null) }
     var isUpdateAvailable by remember { mutableStateOf(false) }
     var isModalDownloadedState by remember { mutableStateOf(false) }
+    var isBetaToStableSwitchState by remember { mutableStateOf(false) }
+    var isStableToBetaSwitchState by remember { mutableStateOf(false) }
 
     fun onLogoClick() {
         scope.launch {
@@ -151,6 +153,8 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
             val cached = updateCheckResult.cachedApk
             cachedApkInfo = cached
             latestReleaseInfo = updateCheckResult.latestRelease
+            isBetaToStableSwitchState = updateCheckResult.isBetaToStableSwitch
+            isStableToBetaSwitchState = updateCheckResult.isStableToBetaSwitch
 
             if (updateCheckResult.latestRelease != null) {
                 val releaseTag = updateCheckResult.latestRelease.tagName
@@ -285,6 +289,8 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                 latestReleaseInfo = updateCheckResult.latestRelease
                 val cached = updateCheckResult.cachedApk
                 cachedApkInfo = cached
+                isBetaToStableSwitchState = updateCheckResult.isBetaToStableSwitch
+                isStableToBetaSwitchState = updateCheckResult.isStableToBetaSwitch
 
                 if (updateCheckResult.latestRelease != null) {
                     val releaseTag = updateCheckResult.latestRelease.tagName
@@ -366,6 +372,8 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
         UpdateModal(
             version = newVersion,
             isDownloaded = isModalDownloadedState,
+            isBetaToStableSwitch = isBetaToStableSwitchState,
+            isStableToBetaSwitch = isStableToBetaSwitchState,
             onDownload = {
                 val release = latestReleaseInfo
                 if (release != null) {
@@ -997,6 +1005,8 @@ fun AlteredAppModal(
 fun UpdateModal(
     version: String,
     isDownloaded: Boolean = false,
+    isBetaToStableSwitch: Boolean = false,
+    isStableToBetaSwitch: Boolean = false,
     onDownload: () -> Unit,
     onInstall: () -> Unit = {},
     onChangelog: () -> Unit,
@@ -1004,6 +1014,26 @@ fun UpdateModal(
     isDownloading: Boolean,
     progress: Float
 ) {
+    val modalTitle = when {
+        isDownloaded -> "Update Ready to Install"
+        isBetaToStableSwitch -> "Stable Version is Available"
+        isStableToBetaSwitch -> "Beta Version Available"
+        else -> "Update Available"
+    }
+
+    val modalBody = when {
+        isDownloaded -> "The update is downloaded and ready to install. Install now to get the latest features."
+        isBetaToStableSwitch -> "You have signed out of the Beta program. A stable release of Filenest is available for installation."
+        isStableToBetaSwitch -> "You are on the Beta update channel. A new beta release of Filenest is available."
+        else -> "A new version of Filenest is available. Update now for new features and improvements."
+    }
+
+    val downloadButtonText = when {
+        isStableToBetaSwitch -> "Download Beta"
+        isBetaToStableSwitch -> "Download Stable"
+        else -> "Download Update"
+    }
+
     Dialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !isDownloading, dismissOnClickOutside = !isDownloading)
@@ -1039,9 +1069,10 @@ fun UpdateModal(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = if (isDownloaded) "Update Ready to Install" else "Update Available",
+                        text = modalTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = "Version $version",
@@ -1050,10 +1081,7 @@ fun UpdateModal(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = if (isDownloaded)
-                            "The update is downloaded and ready to install. Install now to get the latest features."
-                        else
-                            "A new version of Filenest is available. Update now for new features and improvements.",
+                        text = modalBody,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -1091,7 +1119,7 @@ fun UpdateModal(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Download Update")
+                            Text(downloadButtonText)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = onDismiss) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -173,16 +174,21 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
     var lastOrientation by remember { mutableStateOf<Orientation?>(null) }
     var lastPassword by remember { mutableStateOf<String?>(null) }
     var lastQualityPreset by remember { mutableStateOf<QualityPreset?>(null) }
+    var lastOutputFileName by remember { mutableStateOf<String?>(null) }
 
     var pdfPassword by remember { mutableStateOf("") }
     var showPasswordModal by remember { mutableStateOf(false) }
+
+    var outputFileName by remember { mutableStateOf("") }
+    var showOutputNameModal by remember { mutableStateOf(false) }
 
     val isChanged = lastImages != null && (
         selectedImages != lastImages || 
         selectedPageSize != lastPageSize || 
         selectedOrientation != lastOrientation || 
         pdfPassword != (lastPassword ?: "") ||
-        selectedQualityPreset != lastQualityPreset
+        selectedQualityPreset != lastQualityPreset ||
+        outputFileName != (lastOutputFileName ?: "")
     )
 
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -199,6 +205,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     lastPageSize = null
                     lastOrientation = null
                     lastQualityPreset = null
+                    lastOutputFileName = null
                 }
             }
         }
@@ -258,6 +265,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                         lastPageSize = null
                         lastOrientation = null
                         lastQualityPreset = null
+                        lastOutputFileName = null
                     }
                 }
             }
@@ -460,6 +468,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                     if (selectedImages.isEmpty()) {
                                         hasConvertedAtLeastOnce = false
                                         lastImages = null
+                                        lastOutputFileName = null
                                     }
                                 }) {
                                     Icon(
@@ -570,6 +579,19 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     }
 
                     Button(
+                        onClick = { showOutputNameModal = true },
+                        modifier = Modifier.size(56.dp).height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (outputFileName.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (outputFileName.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Output File Name", modifier = Modifier.size(24.dp))
+                    }
+
+                    Button(
                         onClick = { showPasswordModal = true },
                         modifier = Modifier.size(56.dp).height(56.dp),
                         shape = RoundedCornerShape(16.dp),
@@ -651,6 +673,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                         selectedPageSize, 
                                         pdfPassword.ifEmpty { null },
                                         selectedQualityPreset,
+                                        customBaseName = outputFileName.ifEmpty { null },
                                         onProgress = { step ->
                                             currentProgressStep = step
                                         }
@@ -667,6 +690,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                             lastOrientation = selectedOrientation
                                             lastPassword = pdfPassword
                                             lastQualityPreset = selectedQualityPreset
+                                            lastOutputFileName = outputFileName
                                             val folderName = FileUtils.getSavingFolderName(context)
                                             Toast.makeText(context, "PDF saved successfully in $folderName", Toast.LENGTH_LONG).show()
                                         } else {
@@ -851,7 +875,52 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 }
             )
         }
+
+        if (showOutputNameModal) {
+            SetOutputFileNameDialog(
+                currentName = outputFileName,
+                onDismiss = { showOutputNameModal = false },
+                onConfirm = { 
+                    outputFileName = it
+                    showOutputNameModal = false
+                }
+            )
+        }
     }
+}
+
+@Composable
+fun SetOutputFileNameDialog(currentName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var nameInput by remember { mutableStateOf(currentName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Output File Name", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("Enter a custom output name for the generated PDF (optional).", style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("File Name") },
+                    placeholder = { Text("e.g. MyDocument") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(nameInput.trim()) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -901,12 +970,23 @@ private suspend fun convertImagesToPdf(
     pageSize: PageSize,
     password: String? = null,
     qualityPreset: QualityPreset = QualityPreset.MI,
+    customBaseName: String? = null,
     onProgress: (Int) -> Unit = {}
 ): Uri? {
     return withContext(Dispatchers.IO) {
         val timeStamp = SimpleDateFormat("ddMMyyyyHHmmss", Locale.getDefault()).format(Date())
         val randomSuffix = (10..99).random()
-        val fileName = "Filenest_${timeStamp}-${randomSuffix}.pdf"
+
+        val resolvedBaseName = customBaseName?.trim()?.takeIf { it.isNotEmpty() }?.let { base ->
+            val cleanBase = if (base.lowercase().endsWith(".pdf")) base.substring(0, base.length - 4) else base
+            FileUtils.resolveOutputFileName(context, cleanBase, "pdf", "PDF")
+        }
+
+        val fileName = if (resolvedBaseName != null) {
+            "$resolvedBaseName.pdf"
+        } else {
+            "Filenest_${timeStamp}-${randomSuffix}.pdf"
+        }
         
         val tempFile = File(context.cacheDir, "temp_image_to_pdf.pdf")
 

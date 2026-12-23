@@ -337,6 +337,99 @@ object FileUtils {
         }
     }
 
+    fun checkFileExists(context: Context, fileName: String, subfolder: String): Boolean {
+        val customUri = getSavingFolderUri(context)
+        if (customUri != null) {
+            try {
+                val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, customUri)
+                if (root != null) {
+                    val targetDir = root.findFile(subfolder)
+                    if (targetDir != null && targetDir.isDirectory) {
+                        if (targetDir.findFile(fileName) != null) return true
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        // MediaStore check
+        val folderName = getSavingFolderName(context)
+        val selection = "${android.provider.MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val selectionArgs = arrayOf("%$folderName/$subfolder%", fileName)
+
+        return try {
+            context.contentResolver.query(
+                android.provider.MediaStore.Files.getContentUri("external"),
+                arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME),
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                cursor.count > 0
+            } ?: false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun resolveOutputFileName(context: Context, baseName: String, extension: String, subfolder: String): String {
+        val extWithDot = if (extension.isEmpty() || extension.startsWith(".")) extension else ".$extension"
+        val sampleName = if (subfolder == "Images") "${baseName}_page_1$extWithDot" else "$baseName$extWithDot"
+
+        if (!checkFileExists(context, sampleName, subfolder)) {
+            return baseName
+        }
+
+        var counter = 1
+        while (true) {
+            val suffix = String.format(java.util.Locale.US, "-%02d", counter)
+            val candidateBase = "$baseName$suffix"
+            val candidateSample = if (subfolder == "Images") "${candidateBase}_page_1$extWithDot" else "$candidateBase$extWithDot"
+            if (!checkFileExists(context, candidateSample, subfolder)) {
+                return candidateBase
+            }
+            counter++
+        }
+    }
+
+    fun renameFile(context: Context, uri: Uri, newFileName: String): Uri? {
+        try {
+            val docFile = androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)
+            if (docFile != null && docFile.exists()) {
+                if (docFile.renameTo(newFileName)) {
+                    return docFile.uri
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        try {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, newFileName)
+            }
+            val count = context.contentResolver.update(uri, values, null, null)
+            if (count > 0) return uri
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        if (uri.scheme == "file" && uri.path != null) {
+            try {
+                val oldFile = java.io.File(uri.path!!)
+                val newFile = java.io.File(oldFile.parentFile, newFileName)
+                if (oldFile.renameTo(newFile)) {
+                    return Uri.fromFile(newFile)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        return null
+    }
+
     fun uploadToGoogleDrive(context: Context, uri: android.net.Uri?, uris: List<android.net.Uri>? = null, mimeType: String = "application/pdf") {
         val intent = if (uris != null && uris.size > 1) {
             android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {

@@ -159,6 +159,37 @@ class UpdateManagerTest {
     }
 
     @Test
+    fun testBetaAssetNamingConventionWithAplAndApk() {
+        val mockJson = """
+        [
+            {
+                "tag_name": "1.0-beta-01",
+                "draft": false,
+                "prerelease": true,
+                "body": "Beta 1 notes",
+                "assets": [
+                    { "name": "Filenest-1.0-beta-01.apl", "browser_download_url": "https://github.com/downloads/Filenest-1.0-beta-01.apl" }
+                ]
+            },
+            {
+                "tag_name": "1.0-beta-02",
+                "draft": false,
+                "prerelease": true,
+                "body": "Beta 2 notes",
+                "assets": [
+                    { "name": "Filenest-1.0-beta-02.apk", "browser_download_url": "https://github.com/downloads/Filenest-1.0-beta-02.apk" }
+                ]
+            }
+        ]
+        """.trimIndent()
+
+        val releases = UpdateManager.parseReleasesJson(mockJson)
+        assertEquals(2, releases.size)
+        assertEquals("Filenest-1.0-beta-01.apl", releases[0].apkFileName)
+        assertEquals("Filenest-1.0-beta-02.apk", releases[1].apkFileName)
+    }
+
+    @Test
     fun testGetCreditsReturnsNonEmptyStringOrNull() = runBlocking {
         val credits = UpdateManager.getCredits()
         if (credits != null) {

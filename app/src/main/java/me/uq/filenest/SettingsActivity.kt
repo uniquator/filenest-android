@@ -540,7 +540,7 @@ suspend fun checkForUpdateResult(context: Context): UpdateResult {
             val result = UpdateManager.checkForUpdate(context)
             if (result.latestRelease == null) {
                 UpdateResult.LATEST
-            } else if (result.isUpdateAvailable) {
+            } else if (result.isUpdateAvailable || result.isStableToBetaSwitch || result.isBetaToStableSwitch) {
                 UpdateResult.UPDATE_AVAILABLE
             } else if (result.isAltered) {
                 UpdateResult.ALTERED
@@ -583,6 +583,9 @@ fun AboutDialog(onDismiss: () -> Unit) {
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var isAltered by remember { mutableStateOf(false) }
+    var isStableToBetaSwitch by remember { mutableStateOf(false) }
+    var isBetaToStableSwitch by remember { mutableStateOf(false) }
+    var isUpdateAvailable by remember { mutableStateOf(false) }
     var showCreditsModal by remember { mutableStateOf(false) }
     val currentVersion = VersionConfig.VERSION_NAME
 
@@ -593,12 +596,20 @@ fun AboutDialog(onDismiss: () -> Unit) {
             try {
                 val result = UpdateManager.checkForUpdate(context)
                 latestRelease = result.latestRelease
+                isStableToBetaSwitch = result.isStableToBetaSwitch
+                isBetaToStableSwitch = result.isBetaToStableSwitch
+                isUpdateAvailable = result.isUpdateAvailable
+
                 if (result.latestRelease == null) {
                     updateStatus = "Failed to fetch updates"
                     return@withContext
                 }
 
-                if (result.isUpdateAvailable) {
+                if (result.isBetaToStableSwitch) {
+                    updateStatus = "Stable Version is Available: ${result.latestRelease.tagName}"
+                } else if (result.isStableToBetaSwitch) {
+                    updateStatus = "Beta version available: ${result.latestRelease.tagName} (Beta channel)"
+                } else if (result.isUpdateAvailable) {
                     updateStatus = "New version available: ${result.latestRelease.tagName} (${channel.name} channel)"
                 } else if (result.isAltered) {
                     updateStatus = "This App is Altered and Not Official"
@@ -679,7 +690,13 @@ fun AboutDialog(onDismiss: () -> Unit) {
                 } else {
                     latestRelease?.let { release ->
                         val currentAppVer = AppVersion.parse(currentVersion) ?: AppVersion(0, 0, 0, false, 0, "")
-                        if (isAltered || release.version > currentAppVer) {
+                        if (isAltered || isUpdateAvailable || isStableToBetaSwitch || isBetaToStableSwitch || release.version > currentAppVer) {
+                            val buttonText = when {
+                                isAltered -> "Install Official App"
+                                isStableToBetaSwitch -> "Download Beta"
+                                isBetaToStableSwitch -> "Download Stable"
+                                else -> "Download Latest (${release.tagName})"
+                            }
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
                                 onClick = {
@@ -699,7 +716,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
                                 },
                                 colors = if (isAltered) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
                             ) {
-                                Text(if (isAltered) "Install Official App" else "Download Latest (${release.tagName})")
+                                Text(buttonText)
                             }
                         }
                     }

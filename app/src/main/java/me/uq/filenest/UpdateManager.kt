@@ -82,7 +82,9 @@ data class AppUpdateCheckResult(
     val isAltered: Boolean,
     val currentVersion: String,
     val latestRelease: GitHubRelease?,
-    val cachedApk: CachedApkInfo?
+    val cachedApk: CachedApkInfo?,
+    val isBetaToStableSwitch: Boolean = false,
+    val isStableToBetaSwitch: Boolean = false
 )
 
 object UpdateManager {
@@ -145,7 +147,10 @@ object UpdateManager {
                 var selectedApkUrl: String? = null
                 var selectedApkName: String? = null
 
-                val expectedAssetPattern = "filenest-${tagName.lowercase()}.apk"
+                val expectedAssetPatternPk = "filenest-${tagName.lowercase()}.apk"
+                val expectedAssetPatternPl = "filenest-${tagName.lowercase()}.apl"
+                val expectedAssetPatternPkNoV = "filenest-${tagName.lowercase().removePrefix("v")}.apk"
+                val expectedAssetPatternPlNoV = "filenest-${tagName.lowercase().removePrefix("v")}.apl"
 
                 for (j in 0 until assetsArray.length()) {
                     val assetObj = assetsArray.getJSONObject(j)
@@ -153,14 +158,17 @@ object UpdateManager {
                     val downloadUrl = assetObj.optString("browser_download_url", "")
                     if (assetName.isEmpty() || downloadUrl.isEmpty()) continue
 
-                    if (assetName.lowercase() == expectedAssetPattern) {
+                    val lowerName = assetName.lowercase()
+
+                    if (lowerName == expectedAssetPatternPk || lowerName == expectedAssetPatternPl ||
+                        lowerName == expectedAssetPatternPkNoV || lowerName == expectedAssetPatternPlNoV) {
                         selectedApkUrl = downloadUrl
                         selectedApkName = assetName
                         break
-                    } else if (selectedApkUrl == null && assetName.lowercase().endsWith(".apk") && assetName.lowercase().startsWith("filenest-")) {
+                    } else if (selectedApkUrl == null && (lowerName.endsWith(".apk") || lowerName.endsWith(".apl")) && lowerName.startsWith("filenest-")) {
                         selectedApkUrl = downloadUrl
                         selectedApkName = assetName
-                    } else if (selectedApkUrl == null && assetName.lowercase().endsWith(".apk")) {
+                    } else if (selectedApkUrl == null && (lowerName.endsWith(".apk") || lowerName.endsWith(".apl"))) {
                         selectedApkUrl = downloadUrl
                         selectedApkName = assetName
                     }
@@ -237,22 +245,41 @@ object UpdateManager {
                 isAltered = false,
                 currentVersion = currentVerStr,
                 latestRelease = null,
-                cachedApk = cached
+                cachedApk = cached,
+                isBetaToStableSwitch = false,
+                isStableToBetaSwitch = false
             )
         }
 
         val latestVer = latestRelease.version
         val cmp = latestVer.compareTo(currentVer)
 
-        val isUpdateAvailable = cmp > 0
-        val isAltered = cmp < 0
+        var isStableToBetaSwitch = false
+        var isBetaToStableSwitch = false
+        var isUpdateAvailable = false
+        var isAltered = false
+
+        if (!currentVer.isBeta && channel == UpdateChannel.BETA) {
+            isStableToBetaSwitch = true
+            isUpdateAvailable = true
+            isAltered = false
+        } else if (currentVer.isBeta && channel == UpdateChannel.STABLE) {
+            isBetaToStableSwitch = true
+            isUpdateAvailable = true
+            isAltered = false
+        } else {
+            isUpdateAvailable = cmp > 0
+            isAltered = (cmp < 0) && !currentVer.isBeta && (channel == UpdateChannel.STABLE)
+        }
 
         AppUpdateCheckResult(
             isUpdateAvailable = isUpdateAvailable,
             isAltered = isAltered,
             currentVersion = currentVerStr,
             latestRelease = latestRelease,
-            cachedApk = cached
+            cachedApk = cached,
+            isBetaToStableSwitch = isBetaToStableSwitch,
+            isStableToBetaSwitch = isStableToBetaSwitch
         )
     }
 
