@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -62,9 +63,9 @@ fun WhatsAppChatScreen(onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 },
@@ -122,7 +123,7 @@ fun WhatsAppChatScreen(onBack: () -> Unit) {
                         .height(56.dp)
                         .width(100.dp),
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color.Gray.copy(alpha = 0.3f))
                 ) {
                     Row(
@@ -149,8 +150,8 @@ fun WhatsAppChatScreen(onBack: () -> Unit) {
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
-                        unfocusedContainerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         unfocusedBorderColor = Color.Transparent
                     )
                 )
@@ -240,8 +241,8 @@ fun CountryPickerDialog(onDismiss: () -> Unit, onSelect: (Country) -> Unit) {
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
-                        unfocusedContainerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         unfocusedBorderColor = Color.Transparent
                     )
                 )

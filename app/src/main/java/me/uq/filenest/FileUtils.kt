@@ -16,23 +16,37 @@ object FileUtils {
     fun extractUrisFromIntent(intent: android.content.Intent): List<Uri> {
         val uris = LinkedHashSet<Uri>()
         
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
-            intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.add(it) }
-            @Suppress("DEPRECATION")
-            intent.getParcelableArrayListExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
-        }
-        
-        intent.clipData?.let { clipData ->
-            for (i in 0 until clipData.itemCount) {
-                clipData.getItemAt(i).uri?.let { uris.add(it) }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                try {
+                    intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
+                } catch (e: Exception) {}
+                try {
+                    intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
+                } catch (e: Exception) {}
+            } else {
+                @Suppress("DEPRECATION")
+                try {
+                    intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.add(it) }
+                } catch (e: Exception) {}
+                @Suppress("DEPRECATION")
+                try {
+                    intent.getParcelableArrayListExtra<Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+                } catch (e: Exception) {}
             }
-        }
+        } catch (e: Exception) {}
         
-        intent.data?.let { uris.add(it) }
+        try {
+            intent.clipData?.let { clipData ->
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            }
+        } catch (e: Exception) {}
+        
+        try {
+            intent.data?.let { uris.add(it) }
+        } catch (e: Exception) {}
         
         return uris.toList()
     }
@@ -523,70 +537,75 @@ object FileUtils {
     }
 
     fun consolidateFiles(context: Context) {
-        val projection = arrayOf(
-            android.provider.MediaStore.Files.FileColumns._ID,
-            android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
-            android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH,
-            android.provider.MediaStore.Files.FileColumns.MIME_TYPE
-        )
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return
+        try {
+            val projection = arrayOf(
+                android.provider.MediaStore.Files.FileColumns._ID,
+                android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
+                android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH,
+                android.provider.MediaStore.Files.FileColumns.MIME_TYPE
+            )
 
-        val folderName = getSavingFolderName(context)
-        val selection = "${android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("%$folderName%")
+            val folderName = getSavingFolderName(context)
+            val selection = "${android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?"
+            val selectionArgs = arrayOf("%$folderName%")
 
-        context.contentResolver.query(
-            android.provider.MediaStore.Files.getContentUri("external"),
-            projection,
-            selection,
-            selectionArgs,
-            null
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns._ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME)
-            val pathColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH)
-            val mimeColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.MIME_TYPE)
+            context.contentResolver.query(
+                android.provider.MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val pathColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH)
+                val mimeColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.MIME_TYPE)
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idColumn)
-                val name = cursor.getString(nameColumn) ?: ""
-                val relativePath = cursor.getString(pathColumn) ?: ""
-                val mimeType = cursor.getString(mimeColumn) ?: ""
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idColumn)
+                    val name = cursor.getString(nameColumn) ?: ""
+                    val relativePath = cursor.getString(pathColumn) ?: ""
+                    val mimeType = cursor.getString(mimeColumn) ?: ""
 
-                val extension = name.substringAfterLast('.', "").lowercase()
-                
-                val targetSubfolder = when {
-                    name.contains("qr", ignoreCase = true) -> "QR"
-                    extension == "pdf" -> "PDF"
-                    extension in listOf("jpg", "jpeg", "png", "webp", "heic", "heif") -> "Images"
-                    extension in listOf("mp3", "wav", "m4a", "aac", "flac", "ogg") -> "Audio"
-                    extension == "filenest" -> "BugReport"
-                    else -> "UserProducedDocuments"
-                }
+                    val extension = name.substringAfterLast('.', "").lowercase()
+                    
+                    val targetSubfolder = when {
+                        name.contains("qr", ignoreCase = true) -> "QR"
+                        extension == "pdf" -> "PDF"
+                        extension in listOf("jpg", "jpeg", "png", "webp", "heic", "heif") -> "Images"
+                        extension in listOf("mp3", "wav", "m4a", "aac", "flac", "ogg") -> "Audio"
+                        extension == "filenest" -> "BugReport"
+                        else -> "UserProducedDocuments"
+                    }
 
-                val currentSubfolder = relativePath.trim('/').split('/').lastOrNull() ?: ""
+                    val currentSubfolder = relativePath.trim('/').split('/').lastOrNull() ?: ""
 
-                // Check if it's already in the correct folder structure
-                val pathLower = relativePath.lowercase().replace("\\", "/").trim('/')
-                val segments = pathLower.split('/')
-                val isInCorrectParent = segments.contains(folderName.lowercase())
-                
-                // If it's already in BugReport, leave it there
-                if (currentSubfolder == "BugReport") continue
+                    // Check if it's already in the correct folder structure
+                    val pathLower = relativePath.lowercase().replace("\\", "/").trim('/')
+                    val segments = pathLower.split('/')
+                    val isInCorrectParent = segments.contains(folderName.lowercase())
+                    
+                    // If it's already in BugReport, leave it there
+                    if (currentSubfolder == "BugReport") continue
 
-                // If it's already in the correct hierarchy and correct subfolder, skip
-                if (isInCorrectParent && currentSubfolder.equals(targetSubfolder, ignoreCase = true)) {
-                    continue
-                }
+                    // If it's already in the correct hierarchy and correct subfolder, skip
+                    if (isInCorrectParent && currentSubfolder.equals(targetSubfolder, ignoreCase = true)) {
+                        continue
+                    }
 
-                // If it's not in the correct folder, move it
-                if (currentSubfolder != targetSubfolder) {
-                    val contentUri = android.content.ContentUris.withAppendedId(
-                        android.provider.MediaStore.Files.getContentUri("external"),
-                        id
-                    )
-                    moveFileToFolder(context, contentUri, targetSubfolder)
+                    // If it's not in the correct folder, move it
+                    if (currentSubfolder != targetSubfolder) {
+                        val contentUri = android.content.ContentUris.withAppendedId(
+                            android.provider.MediaStore.Files.getContentUri("external"),
+                            id
+                        )
+                        moveFileToFolder(context, contentUri, targetSubfolder)
+                    }
                 }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -686,35 +705,40 @@ object FileUtils {
     }
 
     fun getAllFilenestFiles(context: Context): List<Pair<Uri, String>> {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return emptyList()
         val files = mutableListOf<Pair<Uri, String>>()
-        val projection = arrayOf(
-            android.provider.MediaStore.Files.FileColumns._ID,
-            android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
-            android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH
-        )
+        try {
+            val projection = arrayOf(
+                android.provider.MediaStore.Files.FileColumns._ID,
+                android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
+                android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH
+            )
 
-        val folderName = getSavingFolderName(context)
-        val selection = "${android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("%$folderName%")
+            val folderName = getSavingFolderName(context)
+            val selection = "${android.provider.MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?"
+            val selectionArgs = arrayOf("%$folderName%")
 
-        context.contentResolver.query(
-            android.provider.MediaStore.Files.getContentUri("external"),
-            projection,
-            selection,
-            selectionArgs,
-            null
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns._ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idColumn)
-                val name = cursor.getString(nameColumn) ?: "file"
-                val contentUri = android.content.ContentUris.withAppendedId(
-                    android.provider.MediaStore.Files.getContentUri("external"),
-                    id
-                )
-                files.add(contentUri to name)
+            context.contentResolver.query(
+                android.provider.MediaStore.Files.getContentUri("external"),
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idColumn)
+                    val name = cursor.getString(nameColumn) ?: "file"
+                    val contentUri = android.content.ContentUris.withAppendedId(
+                        android.provider.MediaStore.Files.getContentUri("external"),
+                        id
+                    )
+                    files.add(contentUri to name)
+                }
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
         return files
     }

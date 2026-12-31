@@ -54,4 +54,14 @@ class StorageFolderManagerTest {
         assertFalse(firstSegment == "download")
         assertFalse(firstSegment == "dcim")
     }
+
+    @Test
+    fun testRequiredSubfoldersPreservedInDefaultStorage() {
+        val expectedSubfolders = listOf("PDF", "Images", "Audio", "QR", "UserProducedDocuments", "BugReport")
+        val requiredSubfolders = StorageFolderManager.REQUIRED_SUBFOLDERS
+        org.junit.Assert.assertEquals(expectedSubfolders.size, requiredSubfolders.size)
+        expectedSubfolders.forEach { subfolder ->
+            assertTrue(requiredSubfolders.contains(subfolder))
+        }
+    }
 }

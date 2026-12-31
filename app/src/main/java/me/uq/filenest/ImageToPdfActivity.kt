@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 import android.app.Activity
@@ -22,10 +25,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.CropLandscape
+import androidx.compose.material.icons.rounded.CropPortrait
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -179,8 +195,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
     var pdfPassword by remember { mutableStateOf("") }
     var showPasswordModal by remember { mutableStateOf(false) }
 
-    var outputFileName by remember { mutableStateOf("") }
-    var showOutputNameModal by remember { mutableStateOf(false) }
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
 
     val isChanged = lastImages != null && (
         selectedImages != lastImages || 
@@ -188,7 +203,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
         selectedOrientation != lastOrientation || 
         pdfPassword != (lastPassword ?: "") ||
         selectedQualityPreset != lastQualityPreset ||
-        outputFileName != (lastOutputFileName ?: "")
+        pdfTitle != (lastOutputFileName ?: "")
     )
 
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -286,11 +301,17 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Image to PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "Image to PDF"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -298,14 +319,14 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 },
                 actions = {
                     IconButton(onClick = { launchFileSelector() }) {
-                        Icon(painter = painterResource(id = R.drawable.select_file), contentDescription = "Select Images", modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.NoteAdd, contentDescription = "Select Images", modifier = Modifier.size(24.dp))
                     }
                     if (convertedFileUri != null && !isChanged) {
                         IconButton(onClick = {
                             FileUtils.uploadToGoogleDrive(context, convertedFileUri, mimeType = "application/pdf")
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -335,7 +356,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.image),
+                            imageVector = Icons.Rounded.Image,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -457,7 +478,12 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                     }
                                 }) {
                                     Icon(
-                                        painter = painterResource(id = if (item.orientation == Orientation.PORTRAIT) R.drawable.portraito else R.drawable.landscapeo),
+                                        painter = painterResource(
+                                            id = if (item.orientation == Orientation.PORTRAIT)
+                                                R.drawable.ic_orientation_portrait
+                                            else
+                                                R.drawable.ic_orientation_landscape
+                                        ),
                                         contentDescription = "Toggle Orientation",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp)
@@ -472,9 +498,10 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                     }
                                 }) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.about),
+                                        imageVector = Icons.Default.Close,
                                         contentDescription = "Remove",
-                                        tint = Color.Red
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -550,7 +577,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.image), contentDescription = null, modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Select Images")
                     }
@@ -567,28 +594,16 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                 showPermissionModal = true
                             }
                         },
-                        modifier = Modifier.size(56.dp).height(56.dp),
+                        modifier = Modifier.weight(1f).height(56.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        contentPadding = PaddingValues(0.dp)
+                        )
                     ) {
                         Icon(Icons.Default.PhotoCamera, contentDescription = "Take Photo", modifier = Modifier.size(24.dp))
-                    }
-
-                    Button(
-                        onClick = { showOutputNameModal = true },
-                        modifier = Modifier.size(56.dp).height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (outputFileName.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (outputFileName.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Output File Name", modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Camera")
                     }
 
                     Button(
@@ -673,7 +688,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                         selectedPageSize, 
                                         pdfPassword.ifEmpty { null },
                                         selectedQualityPreset,
-                                        customBaseName = outputFileName.ifEmpty { null },
+                                        customBaseName = pdfTitle.ifEmpty { "Untitled File" },
                                         onProgress = { step ->
                                             currentProgressStep = step
                                         }
@@ -690,7 +705,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                             lastOrientation = selectedOrientation
                                             lastPassword = pdfPassword
                                             lastQualityPreset = selectedQualityPreset
-                                            lastOutputFileName = outputFileName
+                                            lastOutputFileName = pdfTitle
                                             val folderName = FileUtils.getSavingFolderName(context)
                                             Toast.makeText(context, "PDF saved successfully in $folderName", Toast.LENGTH_LONG).show()
                                         } else {
@@ -706,7 +721,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                         contentPadding = PaddingValues(horizontal = 24.dp)
                     ) {
                         if (isConverting) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                         } else {
                             val isReprocessing = hasConvertedAtLeastOnce
                             Text(if (isReprocessing) "Reprocess" else "Convert to PDF", fontWeight = FontWeight.Bold)
@@ -716,7 +731,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
-                                painter = painterResource(id = if (isReprocessing) R.drawable.update else R.drawable.sign_right_white),
+                                imageVector = if (isReprocessing) Icons.Rounded.Refresh else Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -745,7 +760,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View")
                     }
@@ -768,7 +783,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                         ),
                         contentPadding = PaddingValues(0.dp)
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = "Share", modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = "Share", modifier = Modifier.size(24.dp))
                     }
 
                     // Quick Share Button
@@ -808,7 +823,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -875,52 +890,7 @@ fun ImageToPdfScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 }
             )
         }
-
-        if (showOutputNameModal) {
-            SetOutputFileNameDialog(
-                currentName = outputFileName,
-                onDismiss = { showOutputNameModal = false },
-                onConfirm = { 
-                    outputFileName = it
-                    showOutputNameModal = false
-                }
-            )
-        }
     }
-}
-
-@Composable
-fun SetOutputFileNameDialog(currentName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var nameInput by remember { mutableStateOf(currentName) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Output File Name", fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                Text("Enter a custom output name for the generated PDF (optional).", style = MaterialTheme.typography.bodySmall)
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = { Text("File Name") },
-                    placeholder = { Text("e.g. MyDocument") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(nameInput.trim()) }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
 }
 
 @Composable

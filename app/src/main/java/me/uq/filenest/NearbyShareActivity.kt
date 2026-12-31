@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
@@ -716,7 +719,7 @@ fun SendModeContent(
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    ContainedLoadingIndicator(modifier = Modifier.size(40.dp))
                     Spacer(modifier = Modifier.height(16.dp))
                     Text("Searching for nearby devices...", color = Color.Gray)
                     Spacer(modifier = Modifier.height(4.dp))

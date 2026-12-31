@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.app.ActivityManager
 import android.content.Context
@@ -14,13 +17,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +68,7 @@ fun BugReportScreen(onBack: () -> Unit) {
                 title = { Text("Bug Report", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(painter = painterResource(id = R.drawable.back), contentDescription = "Back", modifier = Modifier.size(30.dp))
+                        Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(28.dp))
                     }
                 }
             )
@@ -78,7 +83,7 @@ fun BugReportScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.settings),
+                imageVector = Icons.Rounded.Settings,
                 contentDescription = null,
                 modifier = Modifier.size(80.dp),
                 tint = MaterialTheme.colorScheme.primary
@@ -119,7 +124,7 @@ fun BugReportScreen(onBack: () -> Unit) {
                     enabled = !isGenerating
                 ) {
                     if (isGenerating) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                        ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                     } else {
                         Text("Generate Bug Report Log")
                     }

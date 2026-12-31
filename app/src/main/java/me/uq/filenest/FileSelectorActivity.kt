@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
 
 import android.content.Context
@@ -24,9 +25,12 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -256,15 +259,15 @@ fun FileSelectorScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 },
                 actions = {
                     IconButton(onClick = { launchSystemPicker() }) {
-                        Icon(painter = painterResource(id = R.drawable.select_file), contentDescription = "Select from device", modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.NoteAdd, contentDescription = "Select from device", modifier = Modifier.size(24.dp))
                     }
 
                     IconButton(onClick = {
@@ -328,7 +331,7 @@ fun FileSelectorScreen(
     ) { innerPadding ->
         if (mediaItems.isEmpty() && isLoading) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                ContainedLoadingIndicator()
             }
         } else if (mediaItems.isEmpty() && !isLoading) {
              Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
@@ -398,15 +401,15 @@ fun FileSelectorScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(if (isSystemInDarkTheme()) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)),
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.pdf),
+                                        imageVector = Icons.Rounded.PictureAsPdf,
                                         contentDescription = null,
                                         modifier = Modifier.size(40.dp),
-                                        tint = Color.Unspecified
+                                        tint = Color(0xFFFF5252)
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -453,7 +456,7 @@ fun FileSelectorScreen(
                 if (isLoading && mediaItems.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            ContainedLoadingIndicator(modifier = Modifier.size(24.dp))
                         }
                     }
                 }

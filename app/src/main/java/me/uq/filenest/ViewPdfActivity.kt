@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.app.Activity
 import android.content.ClipData
@@ -23,7 +26,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.itextpdf.text.pdf.parser.*
@@ -203,9 +218,9 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 },
@@ -215,7 +230,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                         FileUtils.uploadToGoogleDrive(context, currentUri, null, "application/pdf")
                     }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.upload),
+                            imageVector = Icons.Rounded.CloudUpload,
                             contentDescription = "Upload to Drive",
                             modifier = Modifier.size(26.dp)
                         )
@@ -224,7 +239,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                     // P: Tools
                     IconButton(onClick = { showToolDialog = true }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.pdf),
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = "PDF Tools",
                             modifier = Modifier.size(26.dp)
                         )
@@ -245,7 +260,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Open With") },
-                                leadingIcon = { Icon(painter = painterResource(id = R.drawable.download), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                leadingIcon = { Icon(imageVector = Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
                                     showMenu = false
                                     val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -257,7 +272,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                             )
                             DropdownMenuItem(
                                 text = { Text("Delete from Storage") },
-                                leadingIcon = { Icon(painter = painterResource(id = R.drawable.delete), contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.Red) },
+                                leadingIcon = { Icon(imageVector = Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.Red) },
                                 onClick = {
                                     showMenu = false
                                     showDeleteConfirm = true
@@ -265,7 +280,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                             )
                             DropdownMenuItem(
                                 text = { Text("Share") },
-                                leadingIcon = { Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                leadingIcon = { Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
                                     showMenu = false
                                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -278,7 +293,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
                             )
                             DropdownMenuItem(
                                 text = { Text("About") },
-                                leadingIcon = { Icon(painter = painterResource(id = R.drawable.about), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                leadingIcon = { Icon(imageVector = Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
                                     showMenu = false
                                     showAboutDialog = true
@@ -292,7 +307,7 @@ fun ViewPdfScreen(uri: Uri, onBack: () -> Unit, fromSharesheet: Boolean = false)
     ) { innerPadding ->
         if (pageCount == 0) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                ContainedLoadingIndicator()
             }
         } else {
             LazyColumn(
@@ -389,11 +404,11 @@ fun PdfToolSelectorDialog(
     val context = LocalContext.current
     val pdfTools = remember(pageCount) {
         listOfNotNull(
-            PdfTool("PDF to Image", R.drawable.image, PdfToImageActivity::class.java),
-            if (pageCount > 1) PdfTool("Split PDF", R.drawable.split, PdfSplitActivity::class.java) else null,
-            if (pageCount > 1) PdfTool("Rearrange Pages", R.drawable.rearrange, PdfRearrangeActivity::class.java) else null,
-            PdfTool("Protect PDF", R.drawable.lock, PdfProtectActivity::class.java),
-            PdfTool("Unlock PDF", R.drawable.lock_open, PdfUnlockActivity::class.java)
+            PdfTool("PDF to Image", Icons.Rounded.Image, PdfToImageActivity::class.java),
+            if (pageCount > 1) PdfTool("Split PDF", Icons.AutoMirrored.Rounded.CallSplit, PdfSplitActivity::class.java) else null,
+            if (pageCount > 1) PdfTool("Rearrange Pages", Icons.Rounded.Reorder, PdfRearrangeActivity::class.java) else null,
+            PdfTool("Protect PDF", Icons.Rounded.Lock, PdfProtectActivity::class.java),
+            PdfTool("Unlock PDF", Icons.Rounded.LockOpen, PdfUnlockActivity::class.java)
         )
     }
 
@@ -420,7 +435,7 @@ fun PdfToolSelectorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(id = tool.iconRes),
+                            imageVector = tool.icon,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
@@ -437,7 +452,7 @@ fun PdfToolSelectorDialog(
     )
 }
 
-data class PdfTool(val name: String, val iconRes: Int, val activityClass: Class<out ComponentActivity>)
+data class PdfTool(val name: String, val icon: ImageVector, val activityClass: Class<out ComponentActivity>)
 
 @Composable
 fun PdfPageItem(renderer: PdfRenderer?, pageIndex: Int, cache: ConcurrentHashMap<Int, Bitmap>) {
@@ -483,7 +498,7 @@ fun PdfPageItem(renderer: PdfRenderer?, pageIndex: Int, cache: ConcurrentHashMap
                     .height(400.dp),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                ContainedLoadingIndicator()
             }
         }
     }

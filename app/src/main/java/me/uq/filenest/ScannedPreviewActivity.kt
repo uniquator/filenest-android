@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.app.Activity
 import android.content.Context
@@ -31,11 +34,13 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.uq.filenest.ui.theme.FilenestTheme
+import me.uq.filenest.ui.theme.LocalDarkTheme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -225,25 +231,24 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val gridState = rememberLazyGridState()
 
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Scanned Document", fontWeight = FontWeight.Bold)
-                        Text(
-                            text = if (pages.isEmpty()) "No Pages" else "${pages.size} Page${if (pages.size > 1) "s" else ""}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.Gray
-                        )
-                    }
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "Document Scanner"
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 },
@@ -275,7 +280,7 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
             if (isLoading) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
+                        ContainedLoadingIndicator()
                         Spacer(modifier = Modifier.height(16.dp))
                         Text("Processing scanned pages...", color = Color.Gray)
                     }
@@ -288,10 +293,10 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            painter = painterResource(id = R.drawable.camera),
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
                             contentDescription = null,
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Gray.copy(alpha = 0.5f)),
+                            tint = Color.Gray.copy(alpha = 0.5f),
                             modifier = Modifier.size(100.dp)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -341,7 +346,7 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
                                     }
                                 }
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSystemInDarkTheme()) Color(0xFF1E1E1E) else Color(0xFFF5F5F5))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable {
                                     selectedPreviewPage = pageItem
                                 }
@@ -622,7 +627,7 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
                                 var savedCount = 0
                                 for ((idx, item) in pages.withIndex()) {
                                     val fileName = "${prefix}_${idx + 1}.jpg"
-                                    val targetUri = FileUtils.getTargetUri(context, fileName, "image/jpeg", "Images")
+                                    val targetUri = FileUtils.getTargetUri(context, fileName, "image/jpeg", "UserProducedDocuments")
                                     if (targetUri != null) {
                                         try {
                                             context.contentResolver.openInputStream(item.uri)?.use { input ->
@@ -639,7 +644,7 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
                                 withContext(Dispatchers.Main) {
                                     val folderName = FileUtils.getSavingFolderName(context)
                                     if (savedCount > 0) {
-                                        Toast.makeText(context, "Saved $savedCount image(s) to $folderName/Images", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Saved $savedCount image(s) to $folderName/UserProducedDocuments", Toast.LENGTH_LONG).show()
                                     } else {
                                         Toast.makeText(context, "Failed to save images", Toast.LENGTH_SHORT).show()
                                     }
@@ -681,7 +686,6 @@ fun ScannerNoInternetModal(onDismiss: () -> Unit, onRetry: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        val isDarkMode = isSystemInDarkTheme()
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.85f)
@@ -699,7 +703,7 @@ fun ScannerNoInternetModal(onDismiss: () -> Unit, onRetry: () -> Unit) {
                     modifier = Modifier
                         .size(100.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isDarkMode) Color(0xFF222222) else Color(0xFFF5F5F5)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(

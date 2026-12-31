@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,14 +18,23 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -199,7 +211,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -211,7 +223,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             FileUtils.uploadToGoogleDrive(context, null, convertedUris, mimeType = if (selectedFormat == ImageFormat.JPG) "image/jpeg" else "image/png")
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -241,7 +253,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.pdf),
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -263,7 +275,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             .padding(vertical = 16.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     ) {
                         Row(
@@ -271,7 +283,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.pdf),
+                                imageVector = Icons.Rounded.PictureAsPdf,
                                 contentDescription = null,
                                 tint = Color.Red,
                                 modifier = Modifier.size(48.dp)
@@ -287,7 +299,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                 Row {
                                     if (selectedPdf!!.isEncrypted) {
                                         Icon(
-                                            painter = painterResource(id = R.drawable.lock),
+                                            imageVector = Icons.Rounded.Lock,
                                             contentDescription = "Encrypted",
                                             tint = Color.Gray,
                                             modifier = Modifier.size(16.dp)
@@ -322,7 +334,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                 lastQuality = null
                             }) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.delete),
+                                    imageVector = Icons.Rounded.Delete,
                                     contentDescription = "Remove",
                                     tint = Color.Red
                                 )
@@ -383,11 +395,11 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onBackground
                     )
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Select PDF")
                 }
@@ -462,10 +474,8 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     if (isConverting) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
+                                ContainedLoadingIndicator(
+                                    modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text("Processing ($currentStep/$totalSteps)", fontWeight = FontWeight.Bold)
@@ -486,7 +496,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         Text(if (isReprocessing) "Reprocess" else "Convert to Images", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            painter = painterResource(id = if (isReprocessing) R.drawable.update else R.drawable.sign_right_white),
+                            imageVector = if (isReprocessing) Icons.Rounded.Refresh else Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -515,7 +525,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.folder), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View Files")
                     }
@@ -536,7 +546,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Share All")
                     }
@@ -560,7 +570,7 @@ fun PdfToImageScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }

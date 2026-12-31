@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 import android.content.Intent
@@ -39,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import me.uq.filenest.ui.theme.FilenestTheme
+import me.uq.filenest.ui.theme.LocalDarkTheme
 
 sealed class BetaUiState {
     object Idle : BetaUiState()
@@ -139,7 +143,7 @@ fun BetaRegisterScreen(
                         val authResult = FirebaseAuth.getInstance().signInWithCredential(credential).await()
                         email = authResult.user?.email ?: email
                     } catch (fe: Exception) {
-                        Log.e("FileNestAuth", "Firebase authentication error: ${fe.localizedMessage}", fe)
+                        Log.e("FilenestAuth", "Firebase authentication error: ${fe.localizedMessage}", fe)
                     }
                 }
 
@@ -166,7 +170,7 @@ fun BetaRegisterScreen(
                     uiState = BetaUiState.Error("Could not retrieve email from Google Account.")
                 }
             } catch (e: ApiException) {
-                Log.e("FileNestAuth", "Google Sign-In ApiException statusCode=${e.statusCode}", e)
+                Log.e("FilenestAuth", "Google Sign-In ApiException statusCode=${e.statusCode}", e)
                 if (e.statusCode == 10) {
                     uiState = BetaUiState.Error(
                         message = "Google Sign-In DEVELOPER_ERROR (10).\n\nPlease uninstall the app, re-build & re-install to apply updated google-services.json credentials.",
@@ -176,7 +180,7 @@ fun BetaRegisterScreen(
                     uiState = BetaUiState.Error("Google Sign-In failed (Code ${e.statusCode}). Please try again.")
                 }
             } catch (e: Exception) {
-                Log.e("FileNestAuth", "Authentication failed: ${e.localizedMessage}", e)
+                Log.e("FilenestAuth", "Authentication failed: ${e.localizedMessage}", e)
                 uiState = BetaUiState.Error("Authentication failed: ${e.localizedMessage ?: "Unknown error"}")
             }
         }
@@ -189,12 +193,12 @@ fun BetaRegisterScreen(
 
         if (useWebClientId) {
             val clientId = getWebClientId()
-            Log.d("FileNestAuth", "Using Web Client ID: $clientId")
+            Log.d("FilenestAuth", "Using Web Client ID: $clientId")
             if (clientId.isNotBlank()) {
                 gsoBuilder.requestIdToken(clientId)
             }
         } else {
-            Log.d("FileNestAuth", "Launching Google Sign-In with email request only")
+            Log.d("FilenestAuth", "Launching Google Sign-In with email request only")
         }
 
         val gso = gsoBuilder.build()
@@ -231,8 +235,8 @@ fun BetaRegisterScreen(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val isDarkMode = isSystemInDarkTheme()
-                        val logoRes = if (isDarkMode) R.mipmap.logo_monochrome_foreground else R.mipmap.logo_foreground
+                        val isDarkMode = LocalDarkTheme.current
+                        val logoRes = if (isDarkMode) R.drawable.filenest_dark_tp else R.drawable.filenest_light_tp
                         Image(
                             painter = painterResource(id = logoRes),
                             contentDescription = "Filenest Logo",
@@ -290,9 +294,8 @@ fun BetaRegisterScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(56.dp),
-                            color = MaterialTheme.colorScheme.primary
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.size(56.dp)
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Text(

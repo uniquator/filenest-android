@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 import android.content.Intent
@@ -55,8 +58,7 @@ class PrivacyActivity : ComponentActivity() {
                         url = url,
                         modifier = Modifier.padding(innerPadding),
                         onContinue = {
-                            val intent = Intent(this, MainActivity::class.java).apply {
-                                putExtra("SHOW_PERMISSIONS", true)
+                            val intent = Intent(this, PermsActivity::class.java).apply {
                                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
                             }
                             startActivity(intent)
@@ -186,7 +188,7 @@ fun PrivacyPolicyScreen(url: String, modifier: Modifier = Modifier, onContinue: 
                 }
 
                 if (isLoading && !isSlowInternet && !hasError) {
-                    CircularProgressIndicator()
+                    ContainedLoadingIndicator()
                 }
 
                 if (isSlowInternet || hasError) {

@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 
@@ -24,7 +27,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.itextpdf.text.Document
@@ -200,15 +208,23 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
         }
     )
 
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
+
     val isDarkMode = LocalDarkTheme.current
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("PDF Split", fontWeight = FontWeight.Bold) },
+                title = {
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "PDF Split"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -220,7 +236,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             FileUtils.uploadToGoogleDrive(context, null, splitUris)
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -247,7 +263,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.split),
+                            imageVector = Icons.AutoMirrored.Rounded.CallSplit,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -263,7 +279,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         .padding(vertical = 8.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
                     Row(
@@ -271,7 +287,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.pdf),
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
                             tint = Color.Red,
                             modifier = Modifier.size(40.dp)
@@ -395,11 +411,11 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onBackground
                     )
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Change PDF")
                 }
@@ -432,7 +448,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uris = splitPdf(context, pdf, pages) { progress, step, total ->
+                                    val uris = splitPdf(context, pdf, pages, customBaseName = pdfTitle.ifEmpty { "Untitled File" }) { progress, step, total ->
                                         splittingProgress = progress
                                         currentStep = step
                                         totalSteps = total
@@ -472,7 +488,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
                     if (isSplitting) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                        ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                     } else {
                         val count = pagesToProcess.size
                         val text = if (isSelectionChanged) "Reprocess PDF" else if (count > 0) "Trim PDF to $count Pages" else "Trim PDF"
@@ -503,7 +519,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                                 Text("View PDF")
                     }
@@ -529,7 +545,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Share")
                     }
@@ -551,7 +567,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -591,7 +607,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uris = splitPdf(context, pdf, pages) { progress, step, total ->
+                                    val uris = splitPdf(context, pdf, pages, customBaseName = pdfTitle.ifEmpty { "Untitled File" }) { progress, step, total ->
                                         splittingProgress = progress
                                         currentStep = step
                                         totalSteps = total
@@ -652,6 +668,7 @@ private suspend fun splitPdf(
     context: android.content.Context,
     pdf: PdfInfo,
     pagesToKeep: List<Int>,
+    customBaseName: String? = null,
     onProgress: (Float, Int, Int) -> Unit
 ): List<Uri> {
     return withContext(Dispatchers.IO) {
@@ -663,7 +680,11 @@ private suspend fun splitPdf(
             
             val now = Date()
             val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(now)
-            val outputFileName = "Trim_filenest_${timeStamp}.pdf"
+            val resolvedBaseName = customBaseName?.trim()?.takeIf { it.isNotEmpty() }?.let { base ->
+                val cleanBase = if (base.lowercase().endsWith(".pdf")) base.substring(0, base.length - 4) else base
+                FileUtils.resolveOutputFileName(context, cleanBase, "pdf", "PDF")
+            }
+            val outputFileName = if (resolvedBaseName != null) "$resolvedBaseName.pdf" else "Trim_filenest_${timeStamp}.pdf"
             val outputUri = FileUtils.getTargetUri(context, outputFileName, "application/pdf", "PDF")
 
             if (outputUri != null) {
@@ -738,7 +759,7 @@ fun PageThumbnail(
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    ContainedLoadingIndicator(modifier = Modifier.size(24.dp))
                 }
             }
             

@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 
@@ -22,6 +25,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -158,15 +167,23 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
         }
     )
 
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
+
     val isDarkMode = LocalDarkTheme.current
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("PDF Merge", fontWeight = FontWeight.Bold) },
+                title = {
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "PDF Merge"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -178,7 +195,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             FileUtils.uploadToGoogleDrive(context, mergedFileUri)
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -205,7 +222,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.merge),
+                            imageVector = Icons.AutoMirrored.Rounded.CallMerge,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -278,7 +295,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                 },
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         ) {
                             Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +313,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, tint = Color.Red, modifier = Modifier.size(32.dp))
+                                Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color.Red, modifier = Modifier.size(32.dp))
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(pdf.name, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -316,7 +333,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                     selectedPdfs = selectedPdfs - pdf 
                                     mergedFileUri = null
                                 }) {
-                                    Icon(painter = painterResource(id = R.drawable.delete), contentDescription = "Remove", tint = Color.Red)
+                                    Icon(imageVector = Icons.Rounded.Delete, contentDescription = "Remove", tint = Color.Red)
                                 }
                             }
                         }
@@ -332,11 +349,11 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onBackground
                     )
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Add PDFs")
                 }
@@ -371,7 +388,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                 }
                             }
                             val mergeJob = scope.launch(Dispatchers.IO) {
-                                val uri = mergePdfs(context, selectedPdfs) { progress, step, total ->
+                                val uri = mergePdfs(context, selectedPdfs, customBaseName = pdfTitle.ifEmpty { "Untitled File" }) { progress, step, total ->
                                     mergeProgress = progress
                                     currentStep = step
                                     totalSteps = total
@@ -407,7 +424,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
                     if (isMerging) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                        ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                     } else {
                         val text = if (isSelectionChanged) "Reprocess PDFs" else "Merge PDFs"
                         Text(text, fontWeight = FontWeight.Bold)
@@ -435,7 +452,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View")
                     }
@@ -458,7 +475,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                         ),
                         contentPadding = PaddingValues(0.dp)
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = "Share", modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = "Share", modifier = Modifier.size(24.dp))
                     }
 
                     // Quick Share Button
@@ -477,7 +494,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -515,7 +532,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                 }
                             }
                             scope.launch(Dispatchers.IO) {
-                                val uri = mergePdfs(context, selectedPdfs) { progress, step, total ->
+                                val uri = mergePdfs(context, selectedPdfs, customBaseName = pdfTitle.ifEmpty { "Untitled File" }) { progress, step, total ->
                                     mergeProgress = progress
                                     currentStep = step
                                     totalSteps = total
@@ -609,6 +626,7 @@ fun PdfMergeScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
 private suspend fun mergePdfs(
     context: android.content.Context,
     pdfs: List<PdfInfo>,
+    customBaseName: String? = null,
     onProgress: (Float, Int, Int) -> Unit
 ): Uri? {
     return withContext(Dispatchers.IO) {
@@ -619,7 +637,11 @@ private suspend fun mergePdfs(
         try {
             val now = Date()
             val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(now)
-            val fileName = "Merged_$timeStamp.pdf"
+            val resolvedBaseName = customBaseName?.trim()?.takeIf { it.isNotEmpty() }?.let { base ->
+                val cleanBase = if (base.lowercase().endsWith(".pdf")) base.substring(0, base.length - 4) else base
+                FileUtils.resolveOutputFileName(context, cleanBase, "pdf", "PDF")
+            }
+            val fileName = if (resolvedBaseName != null) "$resolvedBaseName.pdf" else "Merged_$timeStamp.pdf"
 
             val uri = FileUtils.getTargetUri(context, fileName, "application/pdf", "PDF")
             if (uri != null) {

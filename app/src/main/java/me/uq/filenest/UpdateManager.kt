@@ -77,6 +77,13 @@ data class CachedApkInfo(
     val file: File
 )
 
+data class PendingUpdateInfo(
+    val version: String,
+    val changelog: String = "",
+    val isBetaToStableSwitch: Boolean = false,
+    val isStableToBetaSwitch: Boolean = false
+)
+
 data class AppUpdateCheckResult(
     val isUpdateAvailable: Boolean,
     val isAltered: Boolean,
@@ -94,6 +101,10 @@ object UpdateManager {
     private const val KEY_CACHED_APK_VERSION = "cached_apk_version"
     private const val KEY_CACHED_APK_TIMESTAMP = "cached_apk_timestamp"
     private const val KEY_UPDATE_CHANNEL = "update_channel"
+    private const val KEY_PENDING_UPDATE_VERSION = "pending_update_version"
+    private const val KEY_PENDING_UPDATE_CHANGELOG = "pending_update_changelog"
+    private const val KEY_PENDING_UPDATE_BETA_TO_STABLE = "pending_update_beta_to_stable"
+    private const val KEY_PENDING_UPDATE_STABLE_TO_BETA = "pending_update_stable_to_beta"
 
     private const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/uniquator/filenest-android/releases?per_page=100"
     private const val PRIVACY_VERSION_URL = "https://uniquator.github.io/filenest/android/privacypolicyversion.txt"
@@ -128,6 +139,11 @@ object UpdateManager {
         return UpdateChannel.STABLE
     }
 
+    fun getDeviceAbi(): String {
+        val abis = android.os.Build.SUPPORTED_ABIS
+        return if (abis != null && abis.isNotEmpty()) abis[0] else "universal"
+    }
+
     fun parseReleasesJson(jsonString: String): List<GitHubRelease> {
         val list = mutableListOf<GitHubRelease>()
         try {
@@ -152,6 +168,7 @@ object UpdateManager {
                 val expectedAssetPatternPkNoV = "filenest-${tagName.lowercase().removePrefix("v")}.apk"
                 val expectedAssetPatternPlNoV = "filenest-${tagName.lowercase().removePrefix("v")}.apl"
 
+                val deviceAbi = getDeviceAbi().lowercase()
                 for (j in 0 until assetsArray.length()) {
                     val assetObj = assetsArray.getJSONObject(j)
                     val assetName = assetObj.optString("name", "")
@@ -160,11 +177,17 @@ object UpdateManager {
 
                     val lowerName = assetName.lowercase()
 
-                    if (lowerName == expectedAssetPatternPk || lowerName == expectedAssetPatternPl ||
-                        lowerName == expectedAssetPatternPkNoV || lowerName == expectedAssetPatternPlNoV) {
+                    // Match device ABI specific asset if available, or universal / standard pattern
+                    if (lowerName.contains(deviceAbi) && (lowerName.endsWith(".apk") || lowerName.endsWith(".apl"))) {
                         selectedApkUrl = downloadUrl
                         selectedApkName = assetName
                         break
+                    } else if (lowerName == expectedAssetPatternPk || lowerName == expectedAssetPatternPl ||
+                        lowerName == expectedAssetPatternPkNoV || lowerName == expectedAssetPatternPlNoV) {
+                        if (selectedApkUrl == null || !selectedApkName.orEmpty().lowercase().contains(deviceAbi)) {
+                            selectedApkUrl = downloadUrl
+                            selectedApkName = assetName
+                        }
                     } else if (selectedApkUrl == null && (lowerName.endsWith(".apk") || lowerName.endsWith(".apl")) && lowerName.startsWith("filenest-")) {
                         selectedApkUrl = downloadUrl
                         selectedApkName = assetName
@@ -193,6 +216,35 @@ object UpdateManager {
             e.printStackTrace()
         }
         return list
+    }
+
+    fun baseVersionCompare(v1: AppVersion, v2: AppVersion): Int {
+        if (v1.major != v2.major) return v1.major.compareTo(v2.major)
+        if (v1.minor != v2.minor) return v1.minor.compareTo(v2.minor)
+        return v1.patch.compareTo(v2.patch)
+    }
+
+    fun findEligibleRelease(
+        currentVer: AppVersion,
+        targetChannel: UpdateChannel,
+        releases: List<GitHubRelease>
+    ): GitHubRelease? {
+        val eligibleCandidates = releases.filter { release ->
+            val relVer = release.version
+            when (targetChannel) {
+                UpdateChannel.STABLE -> {
+                    !relVer.isBeta &&
+                    baseVersionCompare(relVer, currentVer) >= 0 &&
+                    relVer > currentVer
+                }
+                UpdateChannel.BETA -> {
+                    relVer.isBeta &&
+                    baseVersionCompare(relVer, currentVer) >= 0 &&
+                    if (currentVer.isBeta) relVer > currentVer else true
+                }
+            }
+        }
+        return eligibleCandidates.maxByOrNull { it.version }
     }
 
     fun filterReleasesByChannel(releases: List<GitHubRelease>, channel: UpdateChannel): List<GitHubRelease> {
@@ -230,7 +282,11 @@ object UpdateManager {
 
     suspend fun getLatestRelease(context: Context, channel: UpdateChannel = getEffectiveChannel(context)): GitHubRelease? {
         val releases = fetchGitHubReleases()
-        return selectLatestRelease(releases, channel)
+        return findEligibleRelease(
+            currentVer = AppVersion.parse(VersionConfig.VERSION_NAME) ?: AppVersion(0, 0, 0, false, 0, VersionConfig.VERSION_NAME),
+            targetChannel = channel,
+            releases = releases
+        )
     }
 
     suspend fun checkForUpdate(context: Context, channel: UpdateChannel = getEffectiveChannel(context)): AppUpdateCheckResult = withContext(Dispatchers.IO) {
@@ -238,45 +294,35 @@ object UpdateManager {
         val currentVer = AppVersion.parse(currentVerStr) ?: AppVersion(0, 0, 0, false, 0, currentVerStr)
         val cached = getCachedApkInfo(context)
 
-        val latestRelease = getLatestRelease(context, channel)
-        if (latestRelease == null) {
+        val releases = fetchGitHubReleases()
+        val eligibleRelease = findEligibleRelease(currentVer, channel, releases)
+
+        val isStableToBetaSwitch = (!currentVer.isBeta && channel == UpdateChannel.BETA)
+        val isBetaToStableSwitch = (currentVer.isBeta && channel == UpdateChannel.STABLE)
+
+        if (eligibleRelease == null) {
+            val latestChannelRelease = selectLatestRelease(releases, channel)
+            val isAltered = latestChannelRelease != null &&
+                    latestChannelRelease.version < currentVer &&
+                    !currentVer.isBeta &&
+                    (channel == UpdateChannel.STABLE)
+
             return@withContext AppUpdateCheckResult(
                 isUpdateAvailable = false,
-                isAltered = false,
+                isAltered = isAltered,
                 currentVersion = currentVerStr,
-                latestRelease = null,
+                latestRelease = latestChannelRelease,
                 cachedApk = cached,
-                isBetaToStableSwitch = false,
-                isStableToBetaSwitch = false
+                isBetaToStableSwitch = isBetaToStableSwitch,
+                isStableToBetaSwitch = isStableToBetaSwitch
             )
         }
 
-        val latestVer = latestRelease.version
-        val cmp = latestVer.compareTo(currentVer)
-
-        var isStableToBetaSwitch = false
-        var isBetaToStableSwitch = false
-        var isUpdateAvailable = false
-        var isAltered = false
-
-        if (!currentVer.isBeta && channel == UpdateChannel.BETA) {
-            isStableToBetaSwitch = true
-            isUpdateAvailable = true
-            isAltered = false
-        } else if (currentVer.isBeta && channel == UpdateChannel.STABLE) {
-            isBetaToStableSwitch = true
-            isUpdateAvailable = true
-            isAltered = false
-        } else {
-            isUpdateAvailable = cmp > 0
-            isAltered = (cmp < 0) && !currentVer.isBeta && (channel == UpdateChannel.STABLE)
-        }
-
         AppUpdateCheckResult(
-            isUpdateAvailable = isUpdateAvailable,
-            isAltered = isAltered,
+            isUpdateAvailable = true,
+            isAltered = false,
             currentVersion = currentVerStr,
-            latestRelease = latestRelease,
+            latestRelease = eligibleRelease,
             cachedApk = cached,
             isBetaToStableSwitch = isBetaToStableSwitch,
             isStableToBetaSwitch = isStableToBetaSwitch
@@ -348,6 +394,70 @@ object UpdateManager {
         if (legacyFile.exists()) {
             try { legacyFile.delete() } catch (_: Exception) {}
         }
+    }
+
+    fun savePendingUpdate(
+        context: Context,
+        versionTag: String,
+        changelog: String? = null,
+        isBetaToStableSwitch: Boolean = false,
+        isStableToBetaSwitch: Boolean = false
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_PENDING_UPDATE_VERSION, versionTag)
+            .putString(KEY_PENDING_UPDATE_CHANGELOG, changelog ?: "")
+            .putBoolean(KEY_PENDING_UPDATE_BETA_TO_STABLE, isBetaToStableSwitch)
+            .putBoolean(KEY_PENDING_UPDATE_STABLE_TO_BETA, isStableToBetaSwitch)
+            .apply()
+    }
+
+    fun clearPendingUpdate(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(KEY_PENDING_UPDATE_VERSION)
+            .remove(KEY_PENDING_UPDATE_CHANGELOG)
+            .remove(KEY_PENDING_UPDATE_BETA_TO_STABLE)
+            .remove(KEY_PENDING_UPDATE_STABLE_TO_BETA)
+            .apply()
+    }
+
+    fun getPendingUpdate(context: Context): PendingUpdateInfo? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val versionTag = prefs.getString(KEY_PENDING_UPDATE_VERSION, null) ?: return null
+        if (versionTag.isBlank()) {
+            clearPendingUpdate(context)
+            return null
+        }
+
+        val isBetaToStable = prefs.getBoolean(KEY_PENDING_UPDATE_BETA_TO_STABLE, false)
+        val isStableToBeta = prefs.getBoolean(KEY_PENDING_UPDATE_STABLE_TO_BETA, false)
+
+        if (versionTag.equals(VersionConfig.VERSION_NAME, ignoreCase = true)) {
+            clearPendingUpdate(context)
+            return null
+        }
+
+        val currentVer = AppVersion.parse(VersionConfig.VERSION_NAME)
+        val pendingVer = AppVersion.parse(versionTag)
+        if (currentVer != null && pendingVer != null) {
+            val isAlreadyInstalled = if (isStableToBeta) {
+                currentVer.isBeta && pendingVer <= currentVer
+            } else {
+                pendingVer <= currentVer
+            }
+            if (isAlreadyInstalled) {
+                clearPendingUpdate(context)
+                return null
+            }
+        }
+
+        return PendingUpdateInfo(
+            version = versionTag,
+            changelog = prefs.getString(KEY_PENDING_UPDATE_CHANGELOG, "") ?: "",
+            isBetaToStableSwitch = isBetaToStable,
+            isStableToBetaSwitch = isStableToBeta
+        )
     }
 
     fun shouldCheckForUpdate(context: Context): Boolean {

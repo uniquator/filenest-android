@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 
@@ -33,6 +36,15 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,7 +58,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,9 +217,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
     var showLowStorageAlert by remember { mutableStateOf(false) }
     var showLimitWarning by remember { mutableStateOf(false) }
 
-    var customOutputName by remember { mutableStateOf<String?>(null) }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var isRenamingBefore by remember { mutableStateOf(true) }
+
 
     val isOrderChanged = remember(pages, lastProcessedItems) {
         lastProcessedItems != null && pages != lastProcessedItems
@@ -255,30 +264,28 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
         }
     )
 
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Rearrange PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "PDF Rearrange"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        isRenamingBefore = rearrangedFileUri == null || isOrderChanged
-                        showRenameDialog = true
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Rename",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
                     if (selectedPdf != null) {
                         IconButton(onClick = {
                             pages = emptyList()
@@ -290,7 +297,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             decryptedUri = null
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.delete),
+                                imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Clear All",
                                 modifier = Modifier.size(24.dp),
                                 tint = Color.Red
@@ -302,7 +309,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             FileUtils.uploadToGoogleDrive(context, rearrangedFileUri)
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -329,7 +336,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.rearrange),
+                            imageVector = Icons.Rounded.Reorder,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -341,7 +348,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
             } else if (isLoadingPages) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
+                        ContainedLoadingIndicator()
                         Spacer(modifier = Modifier.height(16.dp))
                         Text("Loading pages...", color = Color.Gray)
                     }
@@ -360,7 +367,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         .padding(vertical = 8.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isSystemInDarkTheme()) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
                     Row(
@@ -368,7 +375,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.pdf),
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
                             tint = Color.Red,
                             modifier = Modifier.size(40.dp)
@@ -424,7 +431,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     rotationZ = pageItem.rotation.toFloat()
                                 }
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSystemInDarkTheme()) Color(0xFF1E1E1E) else Color(0xFFF5F5F5))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable { 
                                     magnifyingPageIndex = pageItem.originalIndex
                                     magnifyingPageRotation = pageItem.rotation
@@ -552,38 +559,18 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
             Spacer(modifier = Modifier.height(16.dp))
 
             if (rearrangedFileUri == null || isOrderChanged) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = { nativeSelectorLauncher.launch(arrayOf("application/pdf")) },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 ) {
-                    Button(
-                        onClick = { nativeSelectorLauncher.launch(arrayOf("application/pdf")) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (!customOutputName.isNullOrEmpty()) "Select PDF ($customOutputName.pdf)" else if (selectedPdf == null) "Select PDF" else "Change PDF")
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            isRenamingBefore = true
-                            showRenameDialog = true
-                        },
-                        modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Rename Output File"
-                        )
-                    }
+                    Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (selectedPdf == null) "Select PDF" else "Change PDF")
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -605,7 +592,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uri = rearrangePdf(context, pdf, pages, customOutputName)
+                                    val uri = rearrangePdf(context, pdf, pages, customBaseName = pdfTitle.ifEmpty { "Untitled File" })
                                     withContext(Dispatchers.Main) {
                                         isProcessing = false
                                         showLongOperationModal = false
@@ -638,13 +625,13 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
                     if (isProcessing) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                        ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                     } else {
                         val text = if (lastProcessedItems != null) "Reprocess PDF" else "Save Rearranged PDF"
                         Text(text, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            painter = painterResource(id = if (lastProcessedItems != null) R.drawable.update else R.drawable.sign_right_white),
+                            imageVector = if (lastProcessedItems != null) Icons.Rounded.Refresh else Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
@@ -672,7 +659,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View")
                     }
@@ -694,7 +681,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Share")
                     }
@@ -705,20 +692,6 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                         mimeType = "application/pdf",
                         toolKey = "PDF_REARRANGE"
                     )
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            isRenamingBefore = false
-                            showRenameDialog = true
-                        },
-                        modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Rename File"
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -729,7 +702,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -768,7 +741,7 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                     }
                                 }
                                 scope.launch(Dispatchers.IO) {
-                                    val uri = rearrangePdf(context, pdf, pages, customOutputName)
+                                    val uri = rearrangePdf(context, pdf, pages, customBaseName = pdfTitle.ifEmpty { "Untitled File" })
                                     withContext(Dispatchers.Main) {
                                         isProcessing = false
                                         showLongOperationModal = false
@@ -792,48 +765,6 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 dismissButton = {
                     TextButton(onClick = { showLimitWarning = false }) {
                         Text("OK")
-                    }
-                }
-            )
-        }
-
-        if (showRenameDialog) {
-            val initial = if (isRenamingBefore) (customOutputName ?: "") else (customOutputName ?: selectedPdf?.name?.substringBeforeLast(".") ?: "RearrangedPDF")
-            RenameDialog(
-                initialName = initial,
-                title = if (isRenamingBefore) "Set Output File Name" else "Rename Output PDF",
-                onDismiss = { showRenameDialog = false },
-                onConfirm = { requestedName, setError ->
-                    val sampleName = "$requestedName.pdf"
-                    val exists = FileUtils.checkFileExists(context, sampleName, "PDF")
-                    if (isRenamingBefore) {
-                        if (exists) {
-                            setError("A file with this name already exists. Please choose a different name.")
-                        } else {
-                            customOutputName = requestedName
-                            Toast.makeText(context, "Output name set to $requestedName.pdf", Toast.LENGTH_SHORT).show()
-                            showRenameDialog = false
-                        }
-                    } else {
-                        if (exists) {
-                            setError("A file with this name already exists. Please choose a different name.")
-                        } else {
-                            val fileUri = rearrangedFileUri
-                            if (fileUri != null) {
-                                val renamedUri = FileUtils.renameFile(context, fileUri, "$requestedName.pdf")
-                                if (renamedUri != null) {
-                                    rearrangedFileUri = renamedUri
-                                    selectedPdf = selectedPdf?.copy(name = "$requestedName.pdf")
-                                    customOutputName = requestedName
-                                    Toast.makeText(context, "Renamed to $requestedName.pdf", Toast.LENGTH_SHORT).show()
-                                    showRenameDialog = false
-                                } else {
-                                    setError("Failed to rename file.")
-                                }
-                            } else {
-                                setError("No output file available to rename.")
-                            }
-                        }
                     }
                 }
             )
@@ -892,9 +823,8 @@ fun PdfRearrangeScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     }
             ) {
                 if (isMagnifyingLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = Color.White
+                    ContainedLoadingIndicator(
+                        modifier = Modifier.align(Alignment.Center)
                     )
                 }
 
@@ -1007,7 +937,7 @@ fun PageThumbnail(
                 contentScale = ContentScale.Fit
             )
         } else {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -1111,63 +1041,5 @@ private suspend fun rearrangePdf(context: android.content.Context, pdf: PdfInfo,
     }
 }
 
-@Composable
-fun RenameDialog(
-    initialName: String,
-    title: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String, (String) -> Unit) -> Unit
-) {
-    var nameInput by remember { mutableStateOf(initialName) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = {
-                        nameInput = it
-                        errorMessage = null
-                    },
-                    label = { Text("File Name") },
-                    singleLine = true,
-                    isError = errorMessage != null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (errorMessage != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = errorMessage!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = nameInput.trim()
-                    if (trimmed.isEmpty()) {
-                        errorMessage = "File name cannot be empty"
-                    } else {
-                        onConfirm(trimmed) { err ->
-                            errorMessage = err
-                        }
-                    }
-                }
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
 

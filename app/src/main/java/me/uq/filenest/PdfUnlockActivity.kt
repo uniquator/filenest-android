@@ -15,13 +15,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +70,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedPdf by remember { mutableStateOf<PdfInfo?>(null) }
+    var pdfTitle by remember { mutableStateOf("Untitled File") }
 
     var success by remember { mutableStateOf(false) }
     var unlockedFileUri by remember { mutableStateOf<Uri?>(null) }
@@ -150,7 +157,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             
                             // Now save it permanently as unlocked
                             isProcessing = true
-                            val finalUri = saveUnlockedPdf(context, pdf.name, result)
+                            val finalUri = saveUnlockedPdf(context, pdf.name, result, customBaseName = pdfTitle.ifEmpty { "Untitled File" })
                             isProcessing = false
                             if (finalUri != null) {
                                 unlockedFileUri = finalUri
@@ -178,11 +185,17 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Unlock PDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    InlineEditablePdfTitle(
+                        title = pdfTitle,
+                        onTitleChange = { pdfTitle = it },
+                        toolName = "Unlock PDF"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -194,7 +207,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             FileUtils.uploadToGoogleDrive(context, unlockedFileUri)
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.upload),
+                                imageVector = Icons.Rounded.CloudUpload,
                                 contentDescription = "Upload to Drive",
                                 modifier = Modifier.size(26.dp)
                             )
@@ -221,7 +234,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.pdf),
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -235,11 +248,11 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 ) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, tint = Color.Red, modifier = Modifier.size(48.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color.Red, modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(selectedPdf!!.name, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -251,7 +264,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     decryptedUri?.path?.let { java.io.File(it).delete() }
                     decryptedUri = null
                 }) {
-                    Icon(painter = painterResource(id = R.drawable.delete), contentDescription = "Remove", tint = Color.Red)
+                    Icon(imageVector = Icons.Rounded.Delete, contentDescription = "Remove", tint = Color.Red)
                 }
                     }
                 }
@@ -274,11 +287,11 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onBackground
                     )
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (selectedPdf == null) "Select PDF" else "Change PDF")
                 }
@@ -315,7 +328,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.pdf), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View")
                     }
@@ -336,7 +349,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Share")
                     }
@@ -357,7 +370,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painter = painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -401,7 +414,7 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                                         decryptedUri?.path?.let { java.io.File(it).delete() }
                                         decryptedUri = result
                                         
-                                        val finalUri = saveUnlockedPdf(context, pdf.name, result)
+                                        val finalUri = saveUnlockedPdf(context, pdf.name, result, customBaseName = pdfTitle.ifEmpty { "Untitled File" })
                                         withContext(Dispatchers.Main) {
                                             isProcessing = false
                                             showLongOperationModal = false
@@ -453,12 +466,16 @@ fun PdfUnlockScreen(onBack: () -> Unit, initialUri: Uri? = null) {
     }
 }
 
-private suspend fun saveUnlockedPdf(context: android.content.Context, originalName: String, decryptedUri: Uri): Uri? {
+private suspend fun saveUnlockedPdf(context: android.content.Context, originalName: String, decryptedUri: Uri, customBaseName: String? = null): Uri? {
     return withContext(Dispatchers.IO) {
         try {
             val now = Date()
             val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(now)
-            val fileName = "Unlocked_${originalName.substringBeforeLast(".")}_$timeStamp.pdf"
+            val resolvedBaseName = customBaseName?.trim()?.takeIf { it.isNotEmpty() }?.let { base ->
+                val cleanBase = if (base.lowercase().endsWith(".pdf")) base.substring(0, base.length - 4) else base
+                FileUtils.resolveOutputFileName(context, cleanBase, "pdf", "PDF")
+            }
+            val fileName = if (resolvedBaseName != null) "$resolvedBaseName.pdf" else "Unlocked_${originalName.substringBeforeLast(".")}_$timeStamp.pdf"
 
             val uri = FileUtils.getTargetUri(context, fileName, "application/pdf", "PDF")
             if (uri != null) {

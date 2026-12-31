@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.content.Context
 import android.content.Intent
@@ -574,7 +577,7 @@ fun TtsScreen(
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     if (isSavingAudio) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        ContainedLoadingIndicator(modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Saving...", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     } else {
@@ -597,7 +600,7 @@ fun TtsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        CircularProgressIndicator()
+                        ContainedLoadingIndicator()
                         Text("Synthesizing audio... Please wait while the file is generated.")
                     }
                 },

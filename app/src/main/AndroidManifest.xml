@@ -52,6 +52,11 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity
+            android:name="me.uq.filenest.IncomingShareActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Filenest">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -72,11 +77,23 @@
             android:exported="false"
             android:theme="@style/Theme.Filenest" />
         <activity
+            android:name="me.uq.filenest.SetupActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Filenest" />
+        <activity
+            android:name="me.uq.filenest.PermsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Filenest" />
+        <activity
             android:name="me.uq.filenest.BetaRegisterActivity"
             android:exported="false"
             android:theme="@style/Theme.Filenest" />
         <activity
             android:name="me.uq.filenest.HomeActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Filenest" />
+        <activity
+            android:name="me.uq.filenest.NotificationsActivity"
             android:exported="false"
             android:theme="@style/Theme.Filenest" />
         <activity
@@ -175,6 +192,22 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="barcode_ui" />
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="filenest_fcm_channel" />
+
+        <service
+            android:name=".FilenestFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LongOperationModal(
     title: String,
@@ -68,9 +69,8 @@ fun LongOperationModal(
                         )
                     }
                 } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(48.dp),
-                        strokeWidth = 4.dp
+                    ContainedLoadingIndicator(
+                        modifier = Modifier.size(56.dp)
                     )
                 }
                 

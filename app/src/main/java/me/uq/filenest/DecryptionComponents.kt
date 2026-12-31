@@ -60,6 +60,7 @@ fun PasswordDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DecryptionProgressDialog(
     title: String = "Decrypting",
@@ -71,7 +72,7 @@ fun DecryptionProgressDialog(
         title = { Text(title) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                CircularProgressIndicator()
+                ContainedLoadingIndicator()
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(message)
             }

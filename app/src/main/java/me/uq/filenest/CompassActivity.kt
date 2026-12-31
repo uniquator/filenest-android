@@ -172,12 +172,16 @@ class CompassActivity : ComponentActivity(), SensorEventListener {
                         error = _errorState.value,
                         onToggleTrueNorth = { _isTrueNorth.value = !_isTrueNorth.value },
                         onBack = { finish() },
-                        onRetry = { checkPermissionsAndStart() }
+                        onRetry = { checkPermissionsAndStart(force = true) }
                     )
 
                     if (_showPermissionModal.value) {
                         PermissionModal(
-                            onDismiss = { _showPermissionModal.value = false },
+                            onDismiss = {
+                                _showPermissionModal.value = false
+                                val prefs = getSharedPreferences("filenest_prefs", Context.MODE_PRIVATE)
+                                prefs.edit().putBoolean("compass_perm_modal_dismissed", true).apply()
+                            },
                             onGrant = {
                                 val prefs = getSharedPreferences("filenest_prefs", Context.MODE_PRIVATE)
                                 val perms = arrayOf(
@@ -205,16 +209,22 @@ class CompassActivity : ComponentActivity(), SensorEventListener {
         checkPermissionsAndStart()
     }
 
-    private fun checkPermissionsAndStart() {
+    private fun checkPermissionsAndStart(force: Boolean = false) {
         _errorState.value = null
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) {
-            _missingPermissionsList.value = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             val prefs = getSharedPreferences("filenest_prefs", Context.MODE_PRIVATE)
-            _isPermanentDenial.value = !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) &&
-                    prefs.getBoolean("permission_requested_${Manifest.permission.ACCESS_FINE_LOCATION}", false)
-            _showPermissionModal.value = true
+            if (force) {
+                prefs.edit().putBoolean("compass_perm_modal_dismissed", false).apply()
+            }
+            val isDismissed = prefs.getBoolean("compass_perm_modal_dismissed", false)
+            if (!isDismissed) {
+                _missingPermissionsList.value = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                _isPermanentDenial.value = !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) &&
+                        prefs.getBoolean("permission_requested_${Manifest.permission.ACCESS_FINE_LOCATION}", false)
+                _showPermissionModal.value = true
+            }
         } else {
             checkGpsStatusAndStart()
         }

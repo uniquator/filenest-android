@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -227,7 +228,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                 title = { Text("QR Code Generator", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(id = R.drawable.back), contentDescription = "Back", modifier = Modifier.size(30.dp))
+                        Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(28.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -251,7 +252,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                     .padding(vertical = 16.dp),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF9F9F9)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -960,7 +961,7 @@ fun vCardInputs(
                 onClick = onCountryClick,
                 modifier = Modifier.height(56.dp).width(100.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.3f))
             ) {
                 Row(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -1031,7 +1032,7 @@ fun whatsappInputs(
                 onClick = onCountryClick,
                 modifier = Modifier.height(56.dp).width(100.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = if (isDarkMode) Color(0xFF1E1E1E) else Color(0xFFF5F5F5),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.3f))
             ) {
                 Row(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {

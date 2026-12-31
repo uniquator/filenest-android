@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
 
 import android.content.ContentUris
@@ -36,6 +37,9 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
@@ -48,11 +52,27 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.ui.graphics.vector.ImageVector
 import java.text.SimpleDateFormat
 import java.util.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 class FilesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,9 +107,11 @@ data class FileItem(
 @Composable
 fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath: String? = null) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var selectedCategory by remember { mutableStateOf<String?>(initialCategory) }
     var files by remember { mutableStateOf<List<FileItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(selectedCategory != null) }
     var isDescending by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
@@ -102,11 +124,30 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val refreshFiles = {
+    val refreshFiles: () -> Unit = {
         if (selectedCategory != null) {
             isLoading = true
-            files = loadFilenestFiles(context, selectedCategory, isDescending)
-            isLoading = false
+            scope.launch(Dispatchers.IO) {
+                val loaded = loadFilenestFiles(context, selectedCategory, isDescending)
+                withContext(Dispatchers.Main) {
+                    files = loaded
+                    isLoading = false
+                }
+            }
+        }
+    }
+
+    // Async category loading trigger - navigates immediately and queries on Dispatchers.IO
+    LaunchedEffect(selectedCategory, isDescending) {
+        if (selectedCategory != null) {
+            isLoading = true
+            withContext(Dispatchers.IO) {
+                val loaded = loadFilenestFiles(context, selectedCategory, isDescending)
+                withContext(Dispatchers.Main) {
+                    files = loaded
+                    isLoading = false
+                }
+            }
         }
     }
 
@@ -115,9 +156,7 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
     ) { uris ->
         if (uris.isNotEmpty()) {
             uris.forEach { uri ->
-                FileUtils.importFile(context, uri) {
-                    // This might need to be called on the main thread and after all imports
-                }
+                FileUtils.importFile(context, uri) { }
             }
             refreshFiles()
         }
@@ -145,15 +184,13 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
         }
     }
 
-    DisposableEffect(lifecycleOwner, selectedCategory, isDescending) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshFiles()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        
-        refreshFiles()
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -177,8 +214,6 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                 val relPath = file.relativePath.lowercase().replace("\\", "/").trim('/')
                 val segments = relPath.split('/')
                 
-                // Must contain the folder name and the subfolder name in the path
-                // This works for both root/B/PDF and root/Documents/B/PDF
                 segments.contains(folderNameLower) && segments.contains(subfolderLower)
             }
         }
@@ -192,7 +227,6 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
         }
     }
 
-    // Determine if we should show gallery view (Grid)
     val isGalleryView = selectedCategory == "Images"
 
     Scaffold(
@@ -243,9 +277,9 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                             }
                         }) {
                             Icon(
-                                painter = painterResource(id = R.drawable.back),
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Back",
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
@@ -264,15 +298,10 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                         IconButton(onClick = {
                             val selectedItems = files.filter { it.uri in selectedFiles }
                             if (selectedItems.isNotEmpty()) {
-                                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                    type = if (selectedItems.all { it.mimeType == selectedItems[0].mimeType }) selectedItems[0].mimeType else "*/*"
-                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(selectedItems.map { it.uri }))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share Files"))
+                                shareFiles(context, selectedItems)
                             }
                         }) {
-                            Icon(painter = painterResource(id = R.drawable.share), contentDescription = "Share Selected")
+                            Icon(imageVector = Icons.Rounded.Share, contentDescription = "Share Selected")
                         }
 
                         IconButton(onClick = {
@@ -283,7 +312,7 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                                 FileUtils.uploadToGoogleDrive(context, null, selectedUris, mimeType)
                             }
                         }) {
-                            Icon(painter = painterResource(id = R.drawable.upload), contentDescription = "Upload Selected")
+                            Icon(imageVector = Icons.Rounded.CloudUpload, contentDescription = "Upload Selected")
                         }
 
                         IconButton(onClick = {
@@ -345,9 +374,9 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                                     text = { Text("User Produced Documents") },
                                     leadingIcon = { 
                                         Icon(
-                                            painter = painterResource(id = R.drawable.folder), 
+                                            imageVector = Icons.Rounded.Folder,
                                             contentDescription = null,
-                                            modifier = Modifier.size(20.dp) // Fixed size
+                                            modifier = Modifier.size(20.dp)
                                         ) 
                                     },
                                     onClick = {
@@ -359,7 +388,7 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                                     text = { Text("Bug Reports") },
                                     leadingIcon = { 
                                         Icon(
-                                            painter = painterResource(id = R.drawable.settings), 
+                                            imageVector = Icons.Rounded.Settings,
                                             contentDescription = null,
                                             modifier = Modifier.size(20.dp),
                                             tint = MaterialTheme.colorScheme.primary
@@ -383,32 +412,49 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
     ) { innerPadding ->
         if (selectedCategory == null) {
             FolderSelectionScreen(innerPadding) { category ->
+                // Instant navigation into category screen
+                isLoading = true
                 selectedCategory = category
                 searchQuery = ""
                 isSearching = false
             }
         } else {
             if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ContainedLoadingIndicator()
                 }
             } else if (filteredFiles.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            painter = painterResource(id = R.drawable.folder),
+                            imageVector = Icons.Rounded.Folder,
                             contentDescription = null,
                             modifier = Modifier.size(80.dp),
                             tint = Color.Gray.copy(alpha = 0.5f)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text(if (searchQuery.isEmpty()) "No files found" else "No matching files found", color = Color.Gray)
+                        Text(
+                            text = if (searchQuery.isEmpty()) "No files found" else "No matching files found",
+                            color = Color.Gray
+                        )
                     }
                 }
             } else if (isGalleryView) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -441,7 +487,9 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -576,10 +624,10 @@ fun FilesScreen(onBack: () -> Unit, initialCategory: String? = null, initialPath
 @Composable
 fun FolderSelectionScreen(paddingValues: PaddingValues, onCategorySelect: (String) -> Unit) {
     val categories = listOf(
-        CategoryItem("PDF", R.drawable.pdf, Color(0xFFFFE5E5)),
-        CategoryItem("Images", R.drawable.image, Color(0xFFE5F5FF)),
-        CategoryItem("Music", R.drawable.music, Color(0xFFF0E5FF)),
-        CategoryItem("QR", R.drawable.qr, Color(0xFFE5FFEA))
+        CategoryItem("PDF", Icons.Rounded.PictureAsPdf, Color(0xFFFF5252)),
+        CategoryItem("Images", Icons.Rounded.Image, Color(0xFF2196F3)),
+        CategoryItem("Music", Icons.Rounded.MusicNote, Color(0xFF9C27B0)),
+        CategoryItem("QR", Icons.Rounded.QrCode2, Color(0xFF4CAF50))
     )
 
     LazyColumn(
@@ -597,20 +645,15 @@ fun FolderSelectionScreen(paddingValues: PaddingValues, onCategorySelect: (Strin
     }
 }
 
-data class CategoryItem(val name: String, val iconRes: Int, val color: Color)
+data class CategoryItem(val name: String, val icon: ImageVector, val color: Color)
 
 @Composable
 fun FolderCard(category: CategoryItem, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+    Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(20.dp),
@@ -619,14 +662,15 @@ fun FolderCard(category: CategoryItem, onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(50.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(category.color.copy(alpha = 0.2f)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(category.color.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = category.iconRes),
+                Icon(
+                    imageVector = category.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(30.dp)
+                    tint = category.color,
+                    modifier = Modifier.size(28.dp)
                 )
             }
             
@@ -641,17 +685,17 @@ fun FolderCard(category: CategoryItem, onClick: () -> Unit) {
                 Text(
                     text = "View all ${category.name.lowercase()} files",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
             Spacer(modifier = Modifier.weight(1f))
             
             Icon(
-                painter = painterResource(id = R.drawable.sign_right_white),
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.Gray,
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
             )
         }
     }
@@ -659,21 +703,18 @@ fun FolderCard(category: CategoryItem, onClick: () -> Unit) {
 
 @Composable
 fun SubFolderCard(name: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+    Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        )
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.folder),
+                imageVector = Icons.Rounded.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(32.dp)
@@ -686,10 +727,10 @@ fun SubFolderCard(name: String, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.weight(1f))
             Icon(
-                painter = painterResource(id = R.drawable.sign_right_white),
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.Gray,
-                modifier = Modifier.size(16.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -701,7 +742,7 @@ fun ImageGalleryItem(file: FileItem, isSelected: Boolean, onClick: () -> Unit, o
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -712,7 +753,7 @@ fun ImageGalleryItem(file: FileItem, isSelected: Boolean, onClick: () -> Unit, o
             painter = coil.compose.rememberAsyncImagePainter(
                 model = coil.request.ImageRequest.Builder(LocalContext.current)
                     .data(file.uri)
-                    .size(coil.size.Size.ORIGINAL) // Load original size or appropriate size
+                    .size(coil.size.Size.ORIGINAL)
                     .crossfade(true)
                     .build()
             ),
@@ -721,7 +762,6 @@ fun ImageGalleryItem(file: FileItem, isSelected: Boolean, onClick: () -> Unit, o
             contentScale = ContentScale.Crop
         )
 
-        // Format Overlay
         val extension = remember(file.name) { file.name.substringAfterLast('.', "").uppercase() }
         if (extension in listOf("PNG", "JPG", "JPEG", "WEBP")) {
             Box(
@@ -746,7 +786,7 @@ fun ImageGalleryItem(file: FileItem, isSelected: Boolean, onClick: () -> Unit, o
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.3f))
-                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
             )
             Icon(
                 imageVector = Icons.Default.CheckCircle,
@@ -765,7 +805,7 @@ fun ImageGalleryItem(file: FileItem, isSelected: Boolean, onClick: () -> Unit, o
 @Composable
 fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -773,29 +813,26 @@ fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongCli
                 onLongClick = onLongClick
             ),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) 
-                MaterialTheme.colorScheme.primaryContainer 
-            else 
-                MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        color = if (isSelected) 
+            MaterialTheme.colorScheme.primaryContainer 
+        else 
+            MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val isPdf = file.mimeType.contains("pdf")
-            val iconRes = when {
-                isPdf -> R.drawable.pdf
-                file.mimeType.contains("image") -> R.drawable.image
-                file.mimeType.contains("audio") -> R.drawable.music
-                file.mimeType.contains("video") -> R.drawable.video
-                else -> R.drawable.files
+            val iconVector = when {
+                isPdf -> Icons.Rounded.PictureAsPdf
+                file.mimeType.contains("image") -> Icons.Rounded.Image
+                file.mimeType.contains("audio") -> Icons.Rounded.MusicNote
+                file.mimeType.contains("video") -> Icons.Rounded.Videocam
+                else -> Icons.AutoMirrored.Rounded.InsertDriveFile
             }
 
             val iconTint = when {
-                isPdf -> Color.Red
+                isPdf -> Color(0xFFFF5252)
                 file.mimeType.contains("image") -> MaterialTheme.colorScheme.primary
                 file.mimeType.contains("audio") -> MaterialTheme.colorScheme.primary
                 file.mimeType.contains("video") -> MaterialTheme.colorScheme.primary
@@ -804,14 +841,14 @@ fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongCli
             
             Box(contentAlignment = Alignment.BottomEnd) {
                 Icon(
-                    painter = painterResource(id = iconRes),
+                    imageVector = iconVector,
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp), // Reduced size
+                    modifier = Modifier.size(32.dp),
                     tint = iconTint
                 )
                 if (isSelected) {
                     Icon(
-                        painter = painterResource(id = R.drawable.done),
+                        imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
                         tint = Color.White
@@ -829,9 +866,9 @@ fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongCli
                     maxLines = 1
                 )
                 Row {
-                    Text(text = file.date, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text(text = file.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = file.size, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text(text = file.size, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -846,15 +883,10 @@ fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongCli
                 }
 
                 IconButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = file.mimeType
-                        putExtra(Intent.EXTRA_STREAM, file.uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "Share File"))
+                    shareFiles(context, listOf(file))
                 }) {
                     Icon(
-                        painter = painterResource(id = R.drawable.share),
+                        imageVector = Icons.Rounded.Share,
                         contentDescription = "Share",
                         modifier = Modifier.size(24.dp),
                         tint = MaterialTheme.colorScheme.primary
@@ -866,7 +898,7 @@ fun FileCard(file: FileItem, isSelected: Boolean, onClick: () -> Unit, onLongCli
 }
 
 private fun loadFilenestFiles(context: android.content.Context, category: String? = null, isDescending: Boolean = true): List<FileItem> {
-    val fileList = mutableListOf<Triple<FileItem, Long, String>>() // Item, Timestamp, Name for sorting
+    val fileList = mutableListOf<Triple<FileItem, Long, String>>()
     
     // 1. Try to load from Custom Saving URI (SAF)
     val customUri = FileUtils.getSavingFolderUri(context)
@@ -876,8 +908,6 @@ private fun loadFilenestFiles(context: android.content.Context, category: String
             if (root != null && root.exists()) {
                 val folderName = FileUtils.getSavingFolderName(context)
                 
-                // If category is null, we might want to load everything to count them, 
-                // but currently FilesActivity only calls this when a category is selected.
                 val subfoldersToSearch = if (category == null) {
                     listOf("PDF", "Images", "Audio", "QR", "UserProducedDocuments", "BugReport")
                 } else {
@@ -987,10 +1017,8 @@ private fun openFolderInFileManager(context: Context, subfolder: String) {
         val folderName = FileUtils.getSavingFolderName(context)
         val customUriString = FileUtils.getSavingFolderUri(context)?.toString() ?: ""
         
-        // Shortcut path for built-in Files app
         var internalPath = if (customUriString.isNotEmpty()) {
             val decoded = Uri.decode(customUriString)
-            // Extract the tree ID: primary:B
             val treeId = decoded.substringAfter("tree/", "")
             if (treeId.contains(":")) {
                 treeId.replace("/", "%2F") + "%2F" + subfolder
@@ -1113,7 +1141,7 @@ fun AudioPlayerDialog(file: FileItem, onDismiss: () -> Unit) {
                 )
                 IconButton(onClick = { openInSystemPlayer() }) {
                     Icon(
-                        painter = painterResource(id = R.drawable.music),
+                        imageVector = Icons.Rounded.MusicNote,
                         contentDescription = "Open in External Music Player",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
@@ -1135,7 +1163,7 @@ fun AudioPlayerDialog(file: FileItem, onDismiss: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.music),
+                        imageVector = Icons.Rounded.MusicNote,
                         contentDescription = "Play in System Player",
                         modifier = Modifier.size(40.dp),
                         tint = MaterialTheme.colorScheme.primary
@@ -1181,7 +1209,7 @@ fun AudioPlayerDialog(file: FileItem, onDismiss: () -> Unit) {
                         try { mediaPlayer.seekTo(target.toInt()) } catch (e: Exception) {}
                     }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.Rounded.Replay10,
                             contentDescription = "Rewind 10s",
                             modifier = Modifier.size(24.dp)
                         )
@@ -1221,7 +1249,7 @@ fun AudioPlayerDialog(file: FileItem, onDismiss: () -> Unit) {
                         try { mediaPlayer.seekTo(target.toInt()) } catch (e: Exception) {}
                     }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.sign_right_white),
+                            imageVector = Icons.Rounded.Forward10,
                             contentDescription = "Forward 10s",
                             modifier = Modifier.size(24.dp)
                         )
@@ -1249,4 +1277,68 @@ private fun formatFileSize(size: Long): String {
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
     val digitGroups = (Math.log10(size.toDouble()) / Math.log10(1024.0)).toInt()
     return String.format(Locale.getDefault(), "%.1f %s", size / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
+}
+
+fun getShareableUri(context: Context, file: FileItem): Uri {
+    val uriString = file.uri.toString()
+    val path = file.uri.path ?: ""
+    val isMediaFile = path.contains("Android/media", ignoreCase = true) ||
+            file.relativePath.contains("Android/media", ignoreCase = true) ||
+            uriString.contains("Android/media", ignoreCase = true) ||
+            file.uri.scheme == "file"
+
+    if (isMediaFile) {
+        val targetFile = when {
+            file.uri.scheme == "file" && path.isNotBlank() -> java.io.File(path)
+            else -> {
+                val mediaDirs = context.getExternalMediaDirs()
+                val baseDir = mediaDirs.firstOrNull() ?: java.io.File("/storage/emulated/0/Android/media/${context.packageName}")
+                java.io.File(baseDir, file.name)
+            }
+        }
+        if (targetFile.exists()) {
+            try {
+                return androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    targetFile
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+    return file.uri
+}
+
+fun shareFiles(context: Context, items: List<FileItem>) {
+    if (items.isEmpty()) return
+    val shareUris = items.map { getShareableUri(context, it) }
+    val mimeType = if (items.all { it.mimeType == items[0].mimeType && it.mimeType.isNotBlank() }) items[0].mimeType else "*/*"
+    
+    val shareIntent = if (shareUris.size == 1) {
+        val uri = shareUris[0]
+        Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri(items[0].name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    } else {
+        val clipData = android.content.ClipData.newRawUri("Shared Files", shareUris[0])
+        for (i in 1 until shareUris.size) {
+            clipData.addItem(android.content.ClipData.Item(shareUris[i]))
+        }
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mimeType
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(shareUris))
+            this.clipData = clipData
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    val chooser = Intent.createChooser(shareIntent, if (shareUris.size == 1) "Share File" else "Share Files").apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(chooser)
 }

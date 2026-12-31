@@ -147,4 +147,35 @@ object StorageFolderManager {
             false
         }
     }
+
+    fun setupDefaultAppMediaStorage(context: Context) {
+        val prefs = context.getSharedPreferences("filenest_prefs", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            remove("saf_folder_uri")
+            remove("saving_folder_uri")
+            putString("saving_folder_name", "Filenest")
+            putBoolean("use_default_app_storage", true)
+            putBoolean("onboarding_complete", true)
+            apply()
+        }
+
+        try {
+            val mediaDirs = context.externalMediaDirs
+            val mediaRoot = mediaDirs.firstOrNull() ?: context.getExternalFilesDir(null)
+            if (mediaRoot != null) {
+                val filenestDir = java.io.File(mediaRoot, "Filenest")
+                if (!filenestDir.exists()) {
+                    filenestDir.mkdirs()
+                }
+                REQUIRED_SUBFOLDERS.forEach { subfolder ->
+                    val subDir = java.io.File(filenestDir, subfolder)
+                    if (!subDir.exists()) {
+                        subDir.mkdirs()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
 }

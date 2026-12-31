@@ -220,4 +220,71 @@ class UpdateManagerTest {
             assertNotNull(privacyVersion)
         }
     }
+
+    @Test
+    fun testFindEligibleReleaseScenarios() {
+        fun makeRelease(tag: String, isPrerelease: Boolean): GitHubRelease {
+            val ver = AppVersion.parse(tag)!!
+            return GitHubRelease(
+                tagName = tag,
+                name = "Release $tag",
+                isDraft = false,
+                isPrerelease = isPrerelease,
+                body = "Notes",
+                apkDownloadUrl = "http://example.com/$tag.apk",
+                apkFileName = "Filenest-$tag.apk",
+                version = ver
+            )
+        }
+
+        val r11_beta23 = makeRelease("1.1-beta-23", true)
+        val r12_beta01 = makeRelease("1.2-beta-01", true)
+        val r12_beta02 = makeRelease("1.2-beta-02", true)
+        val r13_beta01 = makeRelease("1.3-beta-01", true)
+
+        val r11_stable = makeRelease("1.1", false)
+        val r12_stable = makeRelease("1.2", false)
+        val r13_stable = makeRelease("1.3", false)
+        val r14_stable = makeRelease("1.4", false)
+
+        val allReleases = listOf(
+            r11_beta23, r12_beta01, r12_beta02, r13_beta01,
+            r11_stable, r12_stable, r13_stable, r14_stable
+        )
+
+        // Scenario 1: Current 1.2 stable, target Beta channel -> expected 1.2-beta-02 (highest 1.2 beta) or 1.3-beta-01
+        val v12_stable = AppVersion.parse("1.2")!!
+        val result1 = UpdateManager.findEligibleRelease(v12_stable, UpdateChannel.BETA, allReleases)
+        assertNotNull(result1)
+        assertTrue(result1!!.version >= AppVersion.parse("1.2-beta-01")!!)
+        assertNotEquals("1.1-beta-23", result1.tagName) // 1.1 beta MUST NOT be offered to 1.2 stable!
+
+        // Scenario 1b: Current 1.2 stable, target Beta channel with ONLY 1.1-beta-23 on GitHub -> should be null
+        val result1b = UpdateManager.findEligibleRelease(v12_stable, UpdateChannel.BETA, listOf(r11_beta23))
+        assertNull(result1b)
+
+        // Scenario 2: Current 1.2-beta-01, target Beta channel -> expected 1.2-beta-02 or newer
+        val v12_beta01 = AppVersion.parse("1.2-beta-01")!!
+        val result2 = UpdateManager.findEligibleRelease(v12_beta01, UpdateChannel.BETA, listOf(r11_beta23, r12_beta01, r12_beta02))
+        assertNotNull(result2)
+        assertEquals("1.2-beta-02", result2!!.tagName)
+
+        // Scenario 3: Current 1.2-beta-01, target Stable channel -> expected 1.3 (or 1.2 stable if > 1.2-beta-01)
+        val result3 = UpdateManager.findEligibleRelease(v12_beta01, UpdateChannel.STABLE, listOf(r11_stable, r13_stable))
+        assertNotNull(result3)
+        assertEquals("1.3", result3!!.tagName) // 1.1 stable MUST NOT be offered to 1.2-beta-01!
+
+        // Scenario 4: Current 1.3 stable, target Beta channel -> expected 1.3-beta-01
+        val v13_stable = AppVersion.parse("1.3")!!
+        val result4 = UpdateManager.findEligibleRelease(v13_stable, UpdateChannel.BETA, listOf(r11_beta23, r12_beta02, r13_beta01))
+        assertNotNull(result4)
+        assertEquals("1.3-beta-01", result4!!.tagName)
+
+        // Scenario 5: Current 1.3-beta-02, target Stable channel -> expected 1.4 (ignores 1.2 stable)
+        val v13_beta02 = AppVersion.parse("1.3-beta-02")!!
+        val result5 = UpdateManager.findEligibleRelease(v13_beta02, UpdateChannel.STABLE, listOf(r12_stable, r14_stable))
+        assertNotNull(result5)
+        assertEquals("1.4", result5!!.tagName)
+    }
 }
+

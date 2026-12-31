@@ -26,7 +26,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,27 +49,22 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.uq.filenest.ui.theme.FilenestTheme
+import me.uq.filenest.ui.theme.LocalDarkTheme
+import me.uq.filenest.ui.theme.Mt3PrefKeys
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationStore.captureFromIntent(this, intent)
         
         val prefs = getSharedPreferences("filenest_prefs", Context.MODE_PRIVATE)
         val onboardingComplete = prefs.getBoolean("onboarding_complete", false)
-        val themeMode = prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM"
+        val themeMode = Mt3PrefKeys.getThemeMode(this)
+        val themeColor = Mt3PrefKeys.getThemeColor(this)
+        val themeFont = Mt3PrefKeys.getThemeFont(this)
         
         if (onboardingComplete) {
-            val sharedImageUris = getSharedImageUris(intent)
-            if (sharedImageUris.isNotEmpty()) {
-                val homeIntent = Intent(this, HomeActivity::class.java).apply {
-                    putParcelableArrayListExtra("SHARED_IMAGES", ArrayList(sharedImageUris))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(homeIntent)
-                finish()
-                return
-            }
             handleIncomingIntent(intent)
             return
         }
@@ -79,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         
-        val showPermissions = intent.getBooleanExtra("SHOW_PERMISSIONS", false)
+        val showPermissions = intent.getBooleanExtra("SHOW_PERMISSIONS", false) || intent.getStringExtra("SCREEN") == "permissions"
 
         setContent {
             var currentScreen by remember { 
@@ -111,7 +108,7 @@ class MainActivity : ComponentActivity() {
                     handleIncomingIntent(intent)
                 } else {
                     isPermanentDenial = getRequiredPermissions().any {
-                        (context as Activity).shouldShowRequestPermissionRationale(it).not() &&
+                        (context as? Activity)?.shouldShowRequestPermissionRationale(it)?.not() == true &&
                         prefs.getBoolean("permission_requested_$it", false)
                     }
                 }
@@ -139,14 +136,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             
-            FilenestTheme(
-                themeMode = themeMode
-            ) {
-                val currentDarkTheme = when (themeMode) {
-                    "LIGHT" -> false
-                    "DARK" -> true
-                    else -> isSystemInDarkTheme()
-                }
+            FilenestTheme {
+                val currentDarkTheme = LocalDarkTheme.current
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Box(modifier = Modifier.padding(innerPadding)) {
                         when (currentScreen) {
@@ -155,26 +146,38 @@ class MainActivity : ComponentActivity() {
                                 
                                 // Pre-load the privacy policy in the background to cache it
                                 AndroidView(
-                                    factory = { context ->
-                                        WebView(context).apply {
-                                            settings.javaScriptEnabled = true
-                                            webViewClient = WebViewClient()
-                                            loadUrl(url)
+                                    factory = { ctx ->
+                                        try {
+                                            WebView(ctx).apply {
+                                                settings.javaScriptEnabled = true
+                                                webViewClient = WebViewClient()
+                                                loadUrl(url)
+                                            }
+                                        } catch (e: Exception) {
+                                            android.view.View(ctx)
                                         }
                                     },
                                     modifier = Modifier.size(0.dp) // Hidden
                                 )
 
-                                WelcomeScreen(
-                                    onGetStartedClick = {
+                                OnboardingCarouselScreen(
+                                    onSlideToContinue = {
                                         if (!isNetworkAvailable(context)) {
                                             showNoInternetModal = true
                                         } else {
-                                            val intent = Intent(this@MainActivity, PrivacyActivity::class.java).apply {
-                                                putExtra("PRIVACY_URL", url)
-                                            }
+                                            val intent = Intent(this@MainActivity, SetupActivity::class.java)
                                             startActivity(intent)
                                         }
+                                    },
+                                    onPrivacyPolicyClick = {
+                                        val intent = Intent(this@MainActivity, PrivacyActivity::class.java).apply {
+                                            putExtra("PRIVACY_URL", url)
+                                        }
+                                        startActivity(intent)
+                                    },
+                                    onBetaTesterClick = {
+                                        val intent = Intent(context, BetaRegisterActivity::class.java)
+                                        context.startActivity(intent)
                                     }
                                 )
                             }
@@ -192,6 +195,7 @@ class MainActivity : ComponentActivity() {
                                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                                     }
                                     startActivity(intent)
+                                    finish()
                                 }
                             )
                         }
@@ -225,21 +229,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun getSharedImageUris(intent: Intent): List<Uri> {
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
-        val uris = FileUtils.extractUrisFromIntent(intent)
-        if (uris.isEmpty()) return emptyList()
-
-        val mimeType = intent.type
-        val allImages = mimeType?.startsWith("image/") == true || uris.all { uri ->
-            FileUtils.isSupportedImage(this, uri)
-        }
-        
-        return if (allImages) uris else emptyList()
-    }
-
     private fun isNetworkAvailable(context: Context): Boolean {
-        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val network = connectivityManager.activeNetwork ?: return false
         val activeNetwork = connectivityManager.getNetworkCapabilities(network) ?: return false
         return when {
@@ -253,66 +244,24 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris = FileUtils.extractUrisFromIntent(intent)
-
             if (uris.isNotEmpty()) {
-                val mimeType = intent.type
-                
-                val isPdf = mimeType == "application/pdf" || uris.all { uri ->
-                    FileUtils.isPdfUri(this, uri, mimeType)
+                val shareIntent = Intent(this, IncomingShareActivity::class.java).apply {
+                    action = intent.action
+                    type = intent.type
+                    putParcelableArrayListExtra("INITIAL_URIS", ArrayList(uris))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                
-                val isImage = mimeType?.startsWith("image/") == true || uris.all { uri ->
-                    FileUtils.isSupportedImage(this, uri)
-                }
-
-                when {
-                    isPdf && uris.size == 1 -> {
-                        // Single PDF: Show Tool Selector Dialog
-                        showToolSelector(uris[0])
-                    }
-                    isPdf && uris.size > 1 -> {
-                        // Multiple PDFs: PDF Merge
-                        val mergeIntent = Intent(this, PdfMergeActivity::class.java).apply {
-                            putParcelableArrayListExtra("INITIAL_URIS", ArrayList(uris))
-                        }
-                        FileUtils.attachClipData(mergeIntent, uris, "PDFs")
-                        startActivity(mergeIntent)
-                        finish()
-                    }
-                    isImage -> {
-                        // Image(s): Go to HomeActivity for tool selection
-                        val homeIntent = Intent(this, HomeActivity::class.java).apply {
-                            putParcelableArrayListExtra("SHARED_IMAGES", ArrayList(uris))
-                        }
-                        FileUtils.attachClipData(homeIntent, uris, "SHARED_IMAGES")
-                        startActivity(homeIntent)
-                        finish()
-                    }
-                    else -> {
-                        startHomeActivity()
-                    }
-                }
-            } else {
-                startHomeActivity()
+                FileUtils.attachClipData(shareIntent, uris, "Shared Files")
+                startActivity(shareIntent)
+                finish()
+                return
             }
-        } else {
-            startHomeActivity()
         }
+        startHomeActivity()
     }
 
     private fun startHomeActivity() {
         val intent = Intent(this, HomeActivity::class.java)
-        startActivity(intent)
-        finish()
-    }
-
-    private fun showToolSelector(uri: Uri) {
-        val intent = Intent(this, ViewPdfActivity::class.java).apply {
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra("FROM_SHARESHEET", true)
-            clipData = ClipData.newRawUri("PDF", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
         startActivity(intent)
         finish()
     }
@@ -324,7 +273,6 @@ fun NoInternetModal(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        val isDarkMode = isSystemInDarkTheme()
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.85f)
@@ -343,7 +291,7 @@ fun NoInternetModal(onDismiss: () -> Unit) {
                     modifier = Modifier
                         .size(120.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isDarkMode) Color(0xFF222222) else Color(0xFFF5F5F5)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -367,7 +315,7 @@ fun NoInternetModal(onDismiss: () -> Unit) {
                 Text(
                     text = "Please connect to internet to continue",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 
@@ -376,9 +324,13 @@ fun NoInternetModal(onDismiss: () -> Unit) {
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
-                    Text("OK")
+                    Text("OK", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -387,247 +339,28 @@ fun NoInternetModal(onDismiss: () -> Unit) {
 
 @Composable
 fun WelcomeScreen(modifier: Modifier = Modifier, onGetStartedClick: () -> Unit) {
-    var animationStarted by remember { mutableStateOf(false) }
-    var isClickable by remember { mutableStateOf(false) }
-
-    val buttonWidth by animateDpAsState(
-        targetValue = if (animationStarted) 200.dp else 56.dp,
-        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-        label = "ButtonWidth"
-    )
-
-    LaunchedEffect(Unit) {
-        animationStarted = true
-        delay(2000)
-        isClickable = true
-    }
-
     val context = LocalContext.current
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val isDarkMode = isSystemInDarkTheme()
-                val logoRes = if (isDarkMode) R.mipmap.logo_monochrome_foreground else R.mipmap.logo_foreground
-                Image(
-                    painter = painterResource(id = logoRes),
-                    contentDescription = "Filenest Logo",
-                    modifier = Modifier.size(128.dp)
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = "Welcome to Filenest",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Convert your files easily",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.Gray
-                )
-                Spacer(modifier = Modifier.height(64.dp))
-
-                // The animated button with click feedback
-                Box(
-                    modifier = Modifier
-                        .width(buttonWidth)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(
-                            enabled = isClickable && buttonWidth > 160.dp,
-                            onClick = onGetStartedClick
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = animationStarted && buttonWidth > 160.dp,
-                            enter = slideInHorizontally(
-                                initialOffsetX = { -20 },
-                                animationSpec = tween(durationMillis = 800)
-                            ) + fadeIn(animationSpec = tween(durationMillis = 800))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = "Get started",
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    maxLines = 1
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    painter = painterResource(id = R.drawable.sign_right_white),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+    val currentDarkTheme = LocalDarkTheme.current
+    val url = RegionUtils.getPrivacyPolicyUrl(isDarkMode = currentDarkTheme)
+    
+    OnboardingCarouselScreen(
+        modifier = modifier,
+        onSlideToContinue = onGetStartedClick,
+        onPrivacyPolicyClick = {
+            val intent = Intent(context, PrivacyActivity::class.java).apply {
+                putExtra("PRIVACY_URL", url)
             }
-
-            TextButton(
-                onClick = {
-                    val intent = Intent(context, BetaRegisterActivity::class.java)
-                    context.startActivity(intent)
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 32.dp)
-            ) {
-                Text(
-                    text = "I am a Beta Tester",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            context.startActivity(intent)
+        },
+        onBetaTesterClick = {
+            val intent = Intent(context, BetaRegisterActivity::class.java)
+            context.startActivity(intent)
         }
-    }
+    )
 }
 
 @Composable
 fun PermissionScreen(modifier: Modifier = Modifier, onPermissionsGranted: () -> Unit) {
-    val context = LocalContext.current
-    var warningMessage by remember { mutableStateOf<String?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    val safFolderLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            when (val result = StorageFolderManager.processAndSaveSelectedFolder(context, uri)) {
-                is ProcessFolderResult.Success -> {
-                    Toast.makeText(context, "Storage folder set to '${result.folderName}'", Toast.LENGTH_SHORT).show()
-                    onPermissionsGranted()
-                }
-                is ProcessFolderResult.Warning -> {
-                    warningMessage = result.message
-                }
-                is ProcessFolderResult.Error -> {
-                    errorMessage = result.message
-                }
-            }
-        } else {
-            Toast.makeText(context, "Folder selection is required to proceed.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.image),
-                    contentDescription = "Folder Selection",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(80.dp)
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Text(
-                    text = "Select Saving Folder",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Filenest needs access to a designated folder on your device to save and manage converted files, PDFs, QR codes, and images.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(36.dp))
-
-                Button(
-                    onClick = {
-                        safFolderLauncher.launch(null)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(26.dp)
-                ) {
-                    Text("Select Folder", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-
-    // Warning Alert Dialog if restricted directory (DCIM / Android / Downloads) selected
-    warningMessage?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { warningMessage = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = Color(0xFFFF9800),
-                    modifier = Modifier.size(40.dp)
-                )
-            },
-            title = { Text("Restricted Folder Selected", fontWeight = FontWeight.Bold) },
-            text = { Text(msg) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        warningMessage = null
-                        safFolderLauncher.launch(null)
-                    }
-                ) {
-                    Text("Choose Different Folder")
-                }
-            }
-        )
-    }
-
-    // Error Alert Dialog if folder selection failed
-    errorMessage?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { errorMessage = null },
-            title = { Text("Folder Setup Error") },
-            text = { Text(msg) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        safFolderLauncher.launch(null)
-                    }
-                ) {
-                    Text("Try Again")
-                }
-            }
-        )
-    }
+    PermsScreen(modifier = modifier, onPermissionsGranted = onPermissionsGranted)
 }
 

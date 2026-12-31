@@ -1,4 +1,7 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 package me.uq.filenest
+
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 
 import android.app.Activity
 import android.content.Context
@@ -19,6 +22,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.exifinterface.media.ExifInterface
@@ -166,7 +177,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
                             modifier = Modifier.size(30.dp)
                         )
@@ -174,7 +185,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 },
                 actions = {
                     IconButton(onClick = { launchFileSelector() }) {
-                        Icon(painter = painterResource(id = R.drawable.select_file), contentDescription = "Select Images", modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.NoteAdd, contentDescription = "Select Images", modifier = Modifier.size(24.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -197,7 +208,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(
-                            painter = painterResource(id = R.drawable.convert),
+                            imageVector = Icons.Rounded.Transform,
                             contentDescription = null,
                             modifier = Modifier.size(120.dp),
                             alpha = 0.5f
@@ -242,7 +253,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                                 IconButton(onClick = {
                                     selectedImages = selectedImages.filterIndexed { i, _ -> i != index }
                                 }) {
-                                    Icon(painterResource(id = R.drawable.delete), contentDescription = "Remove", tint = Color.Red)
+                                    Icon(imageVector = Icons.Rounded.Delete, contentDescription = "Remove", tint = Color.Red)
                                 }
                             }
                         }
@@ -291,7 +302,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.image), contentDescription = null, modifier = Modifier.size(24.dp))
+                        Icon(imageVector = Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Select Images")
                     }
@@ -341,11 +352,11 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
                     if (isConverting) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                        ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
                     } else {
                         Text("Convert Images", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Icon(painter = painterResource(id = R.drawable.sign_right_white), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                 }
             } else {
@@ -375,7 +386,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.image), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (convertedFiles.size > 2) "View Images" else "View First")
                     }
@@ -396,7 +407,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        Icon(painter = painterResource(id = R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Share All")
                     }
@@ -418,7 +429,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     shape = RoundedCornerShape(30.dp),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
-                    Icon(painterResource(id = R.drawable.done), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(imageVector = Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
@@ -432,7 +443,7 @@ fun ImageConverterScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Icon(painterResource(id = R.drawable.image), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(imageVector = Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Select Different Images")
                 }

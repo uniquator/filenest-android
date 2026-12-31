@@ -12,8 +12,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +27,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -69,9 +71,9 @@ fun ViewImageScreen(uri: Uri, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            painter = painterResource(id = R.drawable.back),
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 },
@@ -80,7 +82,7 @@ fun ViewImageScreen(uri: Uri, onBack: () -> Unit) {
                         FileUtils.uploadToGoogleDrive(context, uri, null, "image/*")
                     }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.upload),
+                            imageVector = Icons.Rounded.CloudUpload,
                             contentDescription = "Upload to Drive",
                             modifier = Modifier.size(24.dp)
                         )
@@ -95,7 +97,7 @@ fun ViewImageScreen(uri: Uri, onBack: () -> Unit) {
                         context.startActivity(Intent.createChooser(intent, "Share Image"))
                     }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.share),
+                            imageVector = Icons.Rounded.Share,
                             contentDescription = "Share",
                             modifier = Modifier.size(24.dp)
                         )
