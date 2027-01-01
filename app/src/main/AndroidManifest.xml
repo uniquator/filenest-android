@@ -167,7 +167,8 @@
         <activity
             android:name="me.uq.filenest.QrGeneratorActivity"
             android:exported="false"
-            android:theme="@style/Theme.Filenest" />
+            android:theme="@style/Theme.Filenest"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name="me.uq.filenest.QrScannerActivity"
             android:exported="false"
@@ -183,7 +184,8 @@
         <activity
             android:name="me.uq.filenest.TtsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Filenest" />
+            android:theme="@style/Theme.Filenest"
+            android:windowSoftInputMode="adjustResize" />
 
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
