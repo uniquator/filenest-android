@@ -340,11 +340,18 @@ object QrUtils {
         securityType: String = "WPA",
         isHidden: Boolean = false
     ): String {
+        fun escapeWifiValue(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:")
+            .replace("\"", "\\\"")
+
         val wifi = StringBuilder("WIFI:")
-        wifi.append("S:").append(ssid).append(";")
+        wifi.append("S:").append(escapeWifiValue(ssid)).append(";")
         wifi.append("T:").append(securityType).append(";")
         if (!password.isNullOrEmpty()) {
-            wifi.append("P:").append(password).append(";")
+            wifi.append("P:").append(escapeWifiValue(password)).append(";")
         }
         if (isHidden) {
             wifi.append("H:true;")
