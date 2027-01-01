@@ -140,10 +140,10 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
     
     // Validation
     val isUrlValid = remember(urlInput) { 
-        urlInput.isEmpty() || android.util.Patterns.WEB_URL.matcher(urlInput).matches() || urlInput.contains(".") 
+        urlInput.isEmpty() || android.util.Patterns.WEB_URL.matcher(if (urlInput.startsWith("http", ignoreCase = true)) urlInput else "https://$urlInput").matches() 
     }
     val isUpiValid = remember(upiId) { 
-        upiId.isEmpty() || upiId.contains("@") 
+        upiId.isEmpty() || (upiId.substringBeforeLast("@", "").isNotBlank() && upiId.count { it == '@' } == 1 && upiId.substringAfterLast("@").isNotBlank()) 
     }
     val isPhoneValid = remember(wsPhone) { 
         wsPhone.isEmpty() || (wsPhone.startsWith("+") && wsPhone.length >= 10) || wsPhone.length >= 10 
@@ -207,8 +207,8 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                 }
                 QrUtils.generateWhatsAppUrl(phoneWithCode, wsMessage)
             } else ""
-            QrType.INSTAGRAM -> if (igUsername.isNotEmpty()) "https://instagram.com/$igUsername" else ""
-            QrType.YOUTUBE -> if (ytHandle.isNotEmpty()) "https://youtube.com/@$ytHandle" else ""
+            QrType.INSTAGRAM -> if (igUsername.isNotEmpty()) "https://instagram.com/${igUsername.trim().removePrefix("@").trimEnd('/')}" else ""
+            QrType.YOUTUBE -> if (ytHandle.isNotEmpty()) "https://youtube.com/@${ytHandle.trim().removePrefix("@").trimEnd('/')}" else ""
             QrType.WIFI -> if (wifiSsid.isNotEmpty()) QrUtils.generateWifiUrl(wifiSsid, wifiPassword, wifiSecurity, wifiIsHidden) else ""
         }
     }
@@ -241,6 +241,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -675,7 +676,8 @@ fun SaveQrModalDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Header
