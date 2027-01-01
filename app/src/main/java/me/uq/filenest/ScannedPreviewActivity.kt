@@ -614,7 +614,7 @@ fun ScannedPreviewScreen(onBack: () -> Unit, initialUris: List<Uri>) {
                             onValueChange = { saveBaseName = it },
                             label = { Text("Filename Prefix") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView()
                         )
                     }
                 },
