@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -82,6 +83,12 @@ class MainActivity : ComponentActivity() {
             var currentScreen by remember { 
                 mutableStateOf(if (showPermissions) "permissions" else "welcome") 
             }
+
+            // Onboarding is a nested screen: Back returns from permissions to welcome.
+            BackHandler(enabled = currentScreen == "permissions") {
+                currentScreen = "welcome"
+            }
+
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
             var showNoInternetModal by remember { mutableStateOf(false) }
