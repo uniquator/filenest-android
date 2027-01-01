@@ -527,7 +527,8 @@ fun TtsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp),
+                            .height(180.dp)
+                            .bringFocusedFieldIntoView(),
                         placeholder = { Text("Type or paste text here (up to 5000 characters), or import a text file to read aloud...") },
                         shape = RoundedCornerShape(14.dp)
                     )
