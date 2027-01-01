@@ -277,6 +277,17 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
     
     var selectedTab by remember { mutableStateOf("Home") }
     var searchQuery by remember { mutableStateOf("") }
+
+    // Back navigation: dismiss search first, then return any home section to the main tab.
+    // When already on the main tab, let Android perform its normal activity Back behavior.
+    BackHandler(enabled = searchQuery.isNotEmpty() || selectedTab != "Home") {
+        if (searchQuery.isNotEmpty()) {
+            searchQuery = ""
+        } else {
+            selectedTab = "Home"
+        }
+    }
+
     val isDarkMode = LocalDarkTheme.current
 
     var sharedImages by remember { mutableStateOf(initialSharedImages) }
