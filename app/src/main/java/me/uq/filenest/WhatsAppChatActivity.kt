@@ -148,7 +148,7 @@ fun WhatsAppChatScreen(onBack: () -> Unit) {
                 OutlinedTextField(
                     value = phoneNumber,
                     onValueChange = { if (it.all { char -> char.isDigit() }) phoneNumber = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).bringFocusedFieldIntoView(),
                     placeholder = { Text("Phone Number") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     shape = RoundedCornerShape(12.dp),
@@ -239,7 +239,7 @@ fun CountryPickerDialog(onDismiss: () -> Unit, onSelect: (Country) -> Unit) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                     placeholder = { Text("Search country...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     shape = RoundedCornerShape(12.dp),
