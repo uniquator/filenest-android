@@ -330,6 +330,7 @@ fun TtsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
