@@ -109,6 +109,7 @@ object UpdateManager {
     private const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/uniquator/filenest-android/releases?per_page=100"
     private const val PRIVACY_VERSION_URL = "https://uniquator.github.io/filenest/android/privacypolicyversion.txt"
     private const val CREDITS_URL = "https://uniquator.github.io/filenest/android/credits.txt"
+    const val CREDITS_HTML_URL = "https://uniquator.github.io/filenest/android/credits.html"
 
     fun getSelectedChannel(context: Context): UpdateChannel {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -476,6 +477,44 @@ object UpdateManager {
         val channel = if (context != null) getEffectiveChannel(context) else UpdateChannel.STABLE
         val release = fetchGitHubReleases().let { selectLatestRelease(it, channel) }
         return release?.tagName
+    }
+
+    sealed class CreditsLoadResult {
+        data class Html(val url: String) : CreditsLoadResult()
+        data class Text(val content: String) : CreditsLoadResult()
+        data object NoInternet : CreditsLoadResult()
+    }
+
+    suspend fun loadCredits(): CreditsLoadResult = withContext(Dispatchers.IO) {
+        val client = OkHttpClient()
+        try {
+            val htmlRequest = Request.Builder().url(CREDITS_HTML_URL).build()
+            client.newCall(htmlRequest).execute().use { response ->
+                if (response.isSuccessful) {
+                    return@withContext CreditsLoadResult.Html(CREDITS_HTML_URL)
+                }
+            }
+        } catch (e: java.io.IOException) {
+            return@withContext CreditsLoadResult.NoInternet
+        } catch (_: Exception) {
+            // Fall through to credits.txt
+        }
+
+        try {
+            val txtRequest = Request.Builder().url(CREDITS_URL).build()
+            client.newCall(txtRequest).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()?.trim()
+                    if (!body.isNullOrEmpty()) {
+                        return@withContext CreditsLoadResult.Text(body)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to NoInternet
+        }
+
+        CreditsLoadResult.NoInternet
     }
 
     suspend fun getCredits(): String? = withContext(Dispatchers.IO) {

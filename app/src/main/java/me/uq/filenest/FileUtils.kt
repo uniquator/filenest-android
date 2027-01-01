@@ -387,18 +387,36 @@ object FileUtils {
         }
     }
 
+    fun generateDefaultPdfBaseName(): String {
+        val timeStamp = java.text.SimpleDateFormat("ddMMyyyyHHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+        val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        val randomSuffix = (1..4).map { chars.random() }.joinToString("")
+        return "filenest_${timeStamp}-${randomSuffix}"
+    }
+
     fun resolveOutputFileName(context: Context, baseName: String, extension: String, subfolder: String): String {
+        val normalizedBase = if (
+            extension.equals("pdf", ignoreCase = true) &&
+            (baseName.isBlank() ||
+                baseName.trim().equals("Untitled File", ignoreCase = true) ||
+                baseName.trim().equals("Untitled", ignoreCase = true))
+        ) {
+            generateDefaultPdfBaseName()
+        } else {
+            baseName
+        }
+
         val extWithDot = if (extension.isEmpty() || extension.startsWith(".")) extension else ".$extension"
-        val sampleName = if (subfolder == "Images") "${baseName}_page_1$extWithDot" else "$baseName$extWithDot"
+        val sampleName = if (subfolder == "Images") "${normalizedBase}_page_1$extWithDot" else "$normalizedBase$extWithDot"
 
         if (!checkFileExists(context, sampleName, subfolder)) {
-            return baseName
+            return normalizedBase
         }
 
         var counter = 1
         while (true) {
             val suffix = String.format(java.util.Locale.US, "-%02d", counter)
-            val candidateBase = "$baseName$suffix"
+            val candidateBase = "$normalizedBase$suffix"
             val candidateSample = if (subfolder == "Images") "${candidateBase}_page_1$extWithDot" else "$candidateBase$extWithDot"
             if (!checkFileExists(context, candidateSample, subfolder)) {
                 return candidateBase

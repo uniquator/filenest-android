@@ -3,9 +3,15 @@ package me.uq.filenest
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -43,7 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -1869,39 +1877,72 @@ fun AboutDialog(onDismiss: () -> Unit) {
 
 @Composable
 fun CreditsModal(onDismiss: () -> Unit) {
-    var creditsContent by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var creditsResult by remember { mutableStateOf<UpdateManager.CreditsLoadResult?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var isError by remember { mutableStateOf(false) }
+    var isWebViewLoading by remember { mutableStateOf(false) }
+    var hasNoInternet by remember { mutableStateOf(false) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refreshTrigger) {
         isLoading = true
-        isError = false
-        val content = UpdateManager.getCredits()
-        if (content != null) {
-            creditsContent = content
-            isLoading = false
-        } else {
-            isError = true
-            isLoading = false
+        isWebViewLoading = false
+        hasNoInternet = false
+        creditsResult = null
+        when (val result = UpdateManager.loadCredits()) {
+            is UpdateManager.CreditsLoadResult.Html -> {
+                creditsResult = result
+                isWebViewLoading = true
+                isLoading = false
+            }
+            is UpdateManager.CreditsLoadResult.Text -> {
+                creditsResult = result
+                isLoading = false
+            }
+            UpdateManager.CreditsLoadResult.NoInternet -> {
+                hasNoInternet = true
+                isLoading = false
+            }
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .fillMaxHeight(0.7f)
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
         ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = "Credits",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Credits",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -1909,41 +1950,125 @@ fun CreditsModal(onDismiss: () -> Unit) {
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isLoading) {
+                    when (val result = creditsResult) {
+                        is UpdateManager.CreditsLoadResult.Html -> {
+                            if (!hasNoInternet) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        WebView(ctx).apply {
+                                            webChromeClient = object : WebChromeClient() {
+                                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                                    if (newProgress >= 100) {
+                                                        isWebViewLoading = false
+                                                    }
+                                                }
+                                            }
+                                            webViewClient = object : WebViewClient() {
+                                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                                    super.onPageStarted(view, url, favicon)
+                                                    isWebViewLoading = true
+                                                }
+
+                                                override fun onPageFinished(view: WebView?, url: String?) {
+                                                    super.onPageFinished(view, url)
+                                                    isWebViewLoading = false
+                                                }
+
+                                                override fun onReceivedError(
+                                                    view: WebView?,
+                                                    request: WebResourceRequest?,
+                                                    error: WebResourceError?
+                                                ) {
+                                                    super.onReceivedError(view, request, error)
+                                                    if (request?.isForMainFrame == true) {
+                                                        hasNoInternet = true
+                                                        isWebViewLoading = false
+                                                    }
+                                                }
+
+                                                override fun shouldOverrideUrlLoading(
+                                                    view: WebView?,
+                                                    request: WebResourceRequest?
+                                                ): Boolean {
+                                                    val requestUrl = request?.url?.toString() ?: return false
+                                                    if (request.isForMainFrame) {
+                                                        val requestUri = Uri.parse(requestUrl).buildUpon().fragment(null).build().toString().removeSuffix("/")
+                                                        val baseUri = Uri.parse(result.url).buildUpon().fragment(null).build().toString().removeSuffix("/")
+                                                        if (requestUri == baseUri) {
+                                                            return false
+                                                        } else {
+                                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(requestUrl)))
+                                                            return true
+                                                        }
+                                                    }
+                                                    return false
+                                                }
+                                            }
+                                            settings.javaScriptEnabled = true
+                                            settings.domStorageEnabled = true
+                                            loadUrl(result.url)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        is UpdateManager.CreditsLoadResult.Text -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                            ) {
+                                Text(
+                                    text = result.content,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                        null, UpdateManager.CreditsLoadResult.NoInternet -> Unit
+                    }
+
+                    if ((isLoading || isWebViewLoading) && !hasNoInternet) {
                         ContainedLoadingIndicator()
-                    } else if (isError) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    }
+
+                    if (hasNoInternet) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.mipmap.no_internet_foreground),
+                                contentDescription = null,
+                                modifier = Modifier.size(120.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = "Failed to load credits",
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center
+                                text = "No Internet",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(onClick = { refreshTrigger++ }) {
+                            Text(
+                                text = "Please connect to the internet to view credits.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { refreshTrigger++ },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
                                 Text("Retry")
                             }
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = creditsContent.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
                     }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Close")
                 }
             }
         }

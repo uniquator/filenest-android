@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Subtle duotone page body -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.14"
+        android:pathData="M5,4.5h14a2.5,2.5 0,0 1,2.5 2.5v10a2.5,2.5 0,0 1,-2.5 2.5H5A2.5,2.5 0,0 1,2.5 17V7A2.5,2.5 0,0 1,5 4.5z" />
+    <!-- Crisp rounded landscape frame -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5,4.75h14a2.25,2.25 0,0 1,2.25 2.25v10a2.25,2.25 0,0 1,-2.25 2.25H5A2.25,2.25 0,0 1,2.75 17V7A2.25,2.25 0,0 1,5 4.75z" />
+    <!-- Subtle header & content lines -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7,9.25h6.5a0.85,0.85 0,0 1,0 1.7H7a0.85,0.85 0,0 1,0 -1.7z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.55"
+        android:pathData="M7,13.5h9.5a0.75,0.75 0,0 1,0 1.5H7a0.75,0.75 0,0 1,0 -1.5z" />
+</vector>
