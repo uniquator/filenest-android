@@ -285,7 +285,7 @@ fun PdfProtectScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     OutlinedTextField(
                         value = setPassword,
                         onValueChange = { setPassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                         label = { Text("Set Password") },
                         placeholder = { Text("Enter password to protect PDF") },
                         singleLine = true,
@@ -305,7 +305,7 @@ fun PdfProtectScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                     OutlinedTextField(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                         label = { Text("Confirm Password") },
                         placeholder = { Text("Re-enter password") },
                         singleLine = true,
