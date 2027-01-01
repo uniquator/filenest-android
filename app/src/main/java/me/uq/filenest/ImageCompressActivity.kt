@@ -172,6 +172,7 @@ fun ImageCompressScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
+                .imePadding()
         ) {
             if (selectedImages.isEmpty()) {
                 Box(
