@@ -318,9 +318,9 @@ object QrUtils {
         amount: String? = null,
         note: String? = null
     ): String {
-        val upi = StringBuilder("upi://pay?pa=$upiId&pn=$payeeName")
-        if (!amount.isNullOrEmpty()) upi.append("&am=$amount")
-        if (!note.isNullOrEmpty()) upi.append("&tn=$note")
+        val upi = StringBuilder("upi://pay?pa=${Uri.encode(upiId)}&pn=${Uri.encode(payeeName)}")
+        if (!amount.isNullOrEmpty()) upi.append("&am=${Uri.encode(amount)}")
+        if (!note.isNullOrEmpty()) upi.append("&tn=${Uri.encode(note)}")
         return upi.toString()
     }
 
