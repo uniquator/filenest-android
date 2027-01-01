@@ -354,6 +354,7 @@ fun NearbyShareScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
+                .imePadding()
         ) {
             // Mode Selector Tabs (Send / Receive)
             TabRow(
