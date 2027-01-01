@@ -321,7 +321,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = textInput,
                             onValueChange = { textInput = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                             label = { Text("Plain Text") },
                             placeholder = { Text("Enter your text here...") },
                             shape = RoundedCornerShape(12.dp),
@@ -333,7 +333,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = urlInput,
                             onValueChange = { urlInput = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                             label = { Text("Website URL") },
                             placeholder = { Text("example.com") },
                             shape = RoundedCornerShape(12.dp),
@@ -378,7 +378,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = igUsername,
                             onValueChange = { igUsername = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                             label = { Text("Instagram Username") },
                             placeholder = { Text("username") },
                             shape = RoundedCornerShape(12.dp),
@@ -390,7 +390,7 @@ fun QrGeneratorScreen(onBack: () -> Unit) {
                         OutlinedTextField(
                             value = ytHandle,
                             onValueChange = { ytHandle = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                             label = { Text("YouTube Channel Handle") },
                             placeholder = { Text("handle") },
                             shape = RoundedCornerShape(12.dp),
@@ -743,7 +743,7 @@ fun SaveQrModalDialog(
                     onValueChange = { titleInput = it },
                     label = { Text("Title (Top, Main Heading)") },
                     placeholder = { Text("e.g. Scan to Pay") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -956,7 +956,7 @@ fun vCardInputs(
 ) {
     val isDarkMode = LocalDarkTheme.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Full Name*") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true)
+        OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Full Name*") }, modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(), shape = RoundedCornerShape(12.dp), singleLine = true)
         
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -978,7 +978,7 @@ fun vCardInputs(
                 value = mobile, 
                 onValueChange = { if (it.all { c -> c.isDigit() || c == '+' }) onMobileChange(it) }, 
                 label = { Text("Mobile Number*") }, 
-                modifier = Modifier.weight(1f), 
+                modifier = Modifier.weight(1f).bringFocusedFieldIntoView(), 
                 shape = RoundedCornerShape(12.dp), 
                 singleLine = true, 
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -991,7 +991,7 @@ fun vCardInputs(
         OutlinedTextField(value = title, onValueChange = onTitleChange, label = { Text("Job Title") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true)
         OutlinedTextField(value = email, onValueChange = onEmailChange, label = { Text("Email Address") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         OutlinedTextField(value = website, onValueChange = onWebsiteChange, label = { Text("Website") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Address") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), minLines = 2)
+        OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Address") }, modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(), shape = RoundedCornerShape(12.dp), minLines = 2)
     }
 }
 
@@ -1048,7 +1048,7 @@ fun whatsappInputs(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { if (it.all { c -> c.isDigit() || c == '+' }) onPhoneChange(it) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).bringFocusedFieldIntoView(),
                 label = { Text("Phone Number") },
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
