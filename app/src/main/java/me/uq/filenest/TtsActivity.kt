@@ -328,9 +328,10 @@ fun TtsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
-                .imePadding()
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -528,7 +529,7 @@ fun TtsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
-                            ,
+                            .bringFocusedFieldIntoView(),
                         placeholder = { Text("Type or paste text here (up to 5000 characters), or import a text file to read aloud...") },
                         shape = RoundedCornerShape(14.dp)
                     )
