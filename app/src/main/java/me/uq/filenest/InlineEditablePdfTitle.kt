@@ -2,6 +2,8 @@ package me.uq.filenest
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -74,7 +76,7 @@ fun InlineEditablePdfTitle(
                 Text(text = "Edit File Name", fontWeight = FontWeight.Bold)
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).imePadding()) {
                     OutlinedTextField(
                         value = textState,
                         onValueChange = { textState = it },

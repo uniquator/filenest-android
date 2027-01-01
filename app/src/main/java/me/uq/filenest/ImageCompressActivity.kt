@@ -172,6 +172,7 @@ fun ImageCompressScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
+                .imePadding()
         ) {
             if (selectedImages.isEmpty()) {
                 Box(
@@ -279,7 +280,7 @@ fun ImageCompressScreen(onBack: () -> Unit, initialUris: List<Uri>? = null) {
                             if (it.all { char -> char.isDigit() }) targetSizeText = it 
                         },
                         label = { Text("Target Size") },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).bringFocusedFieldIntoView(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
                             imeAction = ImeAction.Done

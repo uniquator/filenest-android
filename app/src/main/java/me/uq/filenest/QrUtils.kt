@@ -318,9 +318,9 @@ object QrUtils {
         amount: String? = null,
         note: String? = null
     ): String {
-        val upi = StringBuilder("upi://pay?pa=$upiId&pn=$payeeName")
-        if (!amount.isNullOrEmpty()) upi.append("&am=$amount")
-        if (!note.isNullOrEmpty()) upi.append("&tn=$note")
+        val upi = StringBuilder("upi://pay?pa=${Uri.encode(upiId)}&pn=${Uri.encode(payeeName)}")
+        if (!amount.isNullOrEmpty()) upi.append("&am=${Uri.encode(amount)}")
+        if (!note.isNullOrEmpty()) upi.append("&tn=${Uri.encode(note)}")
         return upi.toString()
     }
 
@@ -340,11 +340,18 @@ object QrUtils {
         securityType: String = "WPA",
         isHidden: Boolean = false
     ): String {
+        fun escapeWifiValue(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:")
+            .replace("\"", "\\\"")
+
         val wifi = StringBuilder("WIFI:")
-        wifi.append("S:").append(ssid).append(";")
+        wifi.append("S:").append(escapeWifiValue(ssid)).append(";")
         wifi.append("T:").append(securityType).append(";")
         if (!password.isNullOrEmpty()) {
-            wifi.append("P:").append(password).append(";")
+            wifi.append("P:").append(escapeWifiValue(password)).append(";")
         }
         if (isHidden) {
             wifi.append("H:true;")

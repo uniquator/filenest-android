@@ -812,6 +812,7 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -935,7 +936,7 @@ fun HomeScreen(initialSharedImages: List<Uri> = emptyList()) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                 placeholder = { Text("Search tools...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
@@ -1662,6 +1663,7 @@ fun ExpressiveFloatingBottomBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {

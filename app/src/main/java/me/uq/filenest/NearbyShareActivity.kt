@@ -354,6 +354,7 @@ fun NearbyShareScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 20.dp)
+                .imePadding()
         ) {
             // Mode Selector Tabs (Send / Receive)
             TabRow(
@@ -444,7 +445,7 @@ fun NearbyShareScreen(
                         onValueChange = { if (it.length <= 6 && it.all { char -> char.isDigit() }) enteredPin = it },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                         placeholder = { Text("123456") }
                     )
                 }

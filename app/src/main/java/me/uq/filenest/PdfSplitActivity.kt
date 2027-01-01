@@ -360,7 +360,7 @@ fun PdfSplitScreen(onBack: () -> Unit, initialUri: Uri? = null) {
                             }
                         },
                         label = { Text("Formula (e.g. 1-5, 8, 10-12)") },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringFocusedFieldIntoView(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
                     )
