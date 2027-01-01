@@ -56,10 +56,10 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
             ?: providers.gradleProperty("app_version_code").orNull?.toIntOrNull()
-            ?: 3
+            ?: 4
         versionName = providers.gradleProperty("versionName").orNull
             ?: providers.gradleProperty("app_version").orNull
-            ?: "1.3"
+            ?: "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
